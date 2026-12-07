@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream, type PDFPage } from "pdf-lib";
-import { ROWS_PER_PAGE, challanCut, challanPdf, challanRows, sentOn, type ChallanCarton } from "./challan-pdf.ts";
+import { ROWS_PER_PAGE, challanCut, challanPdf, challanRows, challanTotals, sentOn, type ChallanCarton } from "./challan-pdf.ts";
 
 const cartons = (product_id: string, product: string, count: number, units: number): ChallanCarton[] => Array.from({ length: count }, () => ({ product_id, product, units }));
 
@@ -65,6 +65,8 @@ test("an A4 challan with the day, time and every product's numbers on it; the re
     assert.ok(s.includes(want), `missing "${want}" in ${JSON.stringify(s)}`);
   }
   assert.ok(!s.some((x) => /Page \d/.test(x)), "one page: no page numbers");
+  assert.deepEqual(challanTotals(rows), { fullPacks: 73, loose: 0, total: 5840 });
+  assert.ok(s.includes("Total") && s.includes("73") && s.includes("5,840"), "a total row: cartons and pieces issued, added up");
 });
 
 test("more than nine products continue on a second page, numbered on", async () => {
@@ -74,4 +76,6 @@ test("more than nine products continue on a second page, numbered on", async () 
   const second = strings(doc, doc.getPage(1));
   assert.ok(second.includes("Page 2 of 2") && second.includes("Product 10") && second.includes("Product 11") && second.includes("10") && second.includes("18"), JSON.stringify(second));
   assert.ok(second.includes("24 Nov 2026"), "the date on every page");
+  assert.ok(second.includes("Total (all 2 pages)") && second.includes("22") && second.includes("220"), "the last page adds up every page");
+  assert.ok(!strings(doc, doc.getPage(0)).some((x) => x.startsWith("Total (")), "no total on the first page");
 });

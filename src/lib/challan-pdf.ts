@@ -93,8 +93,18 @@ function fit(s: string, font: PDFFont, size: number, widthPx: number): string {
 
 const n = (v: number) => v.toLocaleString("en-IN");
 
-/** One page of the form, with the day and time filled in, and these rows (numbered from `first`). */
-function drawPage(page: PDFPage, f: Fonts, date: string, time: string, rows: ChallanRow[], first: number, pageNo: number, pages: number) {
+/** What every line of the challan adds up to: full packs (cartons), loose pieces and pieces issued. */
+export type ChallanTotals = { fullPacks: number; loose: number; total: number };
+
+export function challanTotals(rows: readonly ChallanRow[]): ChallanTotals {
+  return rows.reduce((t, r) => ({ fullPacks: t.fullPacks + r.fullPacks, loose: t.loose + r.loose, total: t.total + r.total }), { fullPacks: 0, loose: 0, total: 0 });
+}
+
+/**
+ * One page of the form, with the day and time filled in, and these rows (numbered from `first`). `totals` goes in a
+ * row under the table: the last page carries the sum of every line, on all pages.
+ */
+function drawPage(page: PDFPage, f: Fonts, date: string, time: string, rows: ChallanRow[], first: number, pageNo: number, pages: number, totals: ChallanTotals | null) {
   // Head.
   text(page, "BIGICON", 52, 74, 30, f.bold);
   text(page, "Stock Receipt Challan", 52, 152, 32.5, f.bold);
@@ -169,6 +179,19 @@ function drawPage(page: PDFPage, f: Fonts, date: string, time: string, rows: Cha
   line(page, COLS[0], TABLE_TOP, COLS[8], TABLE_TOP, 1.4, TEAL);
   line(page, COLS[0], bottom, COLS[8], bottom, 1.4, TEAL);
 
+  // The total row: what every line adds up to, under the last page's table.
+  if (totals) {
+    const end = bottom + ROW_H;
+    page.drawRectangle({ x: X(COLS[0]), y: Y(end), width: X(COLS[8]) - X(COLS[0]), height: X(ROW_H), color: FILL });
+    const mid = (c: number) => (COLS[c] + COLS[c + 1]) / 2;
+    text(page, pages > 1 ? `Total (all ${pages} pages)` : "Total", COLS[0] + 12, bottom + 39, 13, f.bold, TEAL);
+    text(page, n(totals.fullPacks), mid(4), bottom + 39, 13, f.bold, INK, "center");
+    text(page, n(totals.loose), mid(6), bottom + 39, 13, f.bold, INK, "center");
+    text(page, n(totals.total), mid(7), bottom + 39, 13, f.bold, INK, "center");
+    for (const c of [COLS[0], COLS[4], COLS[5], COLS[6], COLS[7], COLS[8]]) line(page, c, bottom, c, end, 0.6);
+    line(page, COLS[0], end, COLS[8], end, 1.4, TEAL);
+  }
+
   // Signature and foot.
   line(page, 727, 1480, 1141, 1480, 0.8, TEAL);
   text(page, "Handed back by  Signature", 718, 1513, 11.5, f.bold);
@@ -193,9 +216,10 @@ export async function challanPdf(rows: ChallanRow[], meta: { sentAt: string; tit
   const fonts = { regular: await doc.embedFont(StandardFonts.Helvetica), bold: await doc.embedFont(StandardFonts.HelveticaBold) };
   const { date, time } = sentOn(meta.sentAt);
   const pages = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE));
+  const totals = challanTotals(rows);
   for (let p = 0; p < pages; p++) {
     const page = doc.addPage([W, H]);
-    drawPage(page, fonts, date, time, rows.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE), p * ROWS_PER_PAGE + 1, p + 1, pages);
+    drawPage(page, fonts, date, time, rows.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE), p * ROWS_PER_PAGE + 1, p + 1, pages, p === pages - 1 ? totals : null);
   }
   return doc.save();
 }
