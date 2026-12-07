@@ -190,6 +190,11 @@ export function canMake(product: Pick<GodownProduct, "perCarton" | "recipe">, it
 
 const EN = {
   title: "Godown",
+  loadScan: "Load / Scan",
+  loadHint: "Scan cartons",
+  lowTitle: "Running low",
+  allOk: "Nothing is low",
+  left: "left",
   goodsIn: "Goods in",
   goodsInHint: "Material that came",
   madeToday: "Made today",
@@ -260,6 +265,11 @@ export const WORDS: Record<Lang, Words> = {
   en: EN,
   hi: {
     title: "गोदाम",
+    loadScan: "लोड / स्कैन",
+    loadHint: "कार्टन स्कैन करें",
+    lowTitle: "कम है",
+    allOk: "सब ठीक है, कुछ कम नहीं",
+    left: "बचा",
     goodsIn: "माल आया",
     goodsInHint: "जो माल आया",
     madeToday: "आज बनाया",
@@ -326,6 +336,11 @@ export const WORDS: Record<Lang, Words> = {
   },
   mr: {
     title: "गोदाम",
+    loadScan: "लोड / स्कॅन",
+    loadHint: "कार्टन स्कॅन करा",
+    lowTitle: "कमी आहे",
+    allOk: "सगळं ठीक आहे, काही कमी नाही",
+    left: "शिल्लक",
     goodsIn: "माल आला",
     goodsInHint: "आलेला माल",
     madeToday: "आज बनवले",

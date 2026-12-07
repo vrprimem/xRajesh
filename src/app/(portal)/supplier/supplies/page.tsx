@@ -19,7 +19,7 @@ export default async function SupplierSuppliesPage({ searchParams }: { searchPar
   const user = await requirePortalUser();
   ownerPage(user);
   const today = todayIST();
-  const [sp, stock, moves, usedIn] = await Promise.all([searchParams, loadItemStock(user.supplierId), loadItemMoves(user.supplierId, addDays(today, -29)), loadRecipeUses(user.supplierId)]);
+  const [sp, stock, moves, usedIn] = await Promise.all([searchParams, loadItemStock(user.supplierId), loadItemMoves(user.supplierId, addDays(today, -365), 6000), loadRecipeUses(user.supplierId)]);
   if (!stock.installed) return <EmptyState title="Not ready yet" body="Supplies are still being set up for your portal. Try again in a little while." />;
   const inUse = stock.items.filter((i) => i.active);
   const low = inUse.filter(isLow).length;

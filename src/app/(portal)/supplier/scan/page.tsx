@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { EmptyState, buttonClass } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { latestDispatch } from "@/lib/supplier";
 import { loadDispatches } from "@/server/supplier-data";
 
 export const metadata: Metadata = { title: "Scan" };
@@ -13,10 +14,17 @@ export const metadata: Metadata = { title: "Scan" };
  */
 export default async function SupplierScanPage() {
   const user = await requirePortalUser();
-  const open = (await loadDispatches(user.supplierId))
-    .filter((d) => d.status === "planned" || d.status === "loading")
-    .sort((a, b) => Number(b.status === "loading") - Number(a.status === "loading") || a.due_on.localeCompare(b.due_on));
-  if (open[0]) redirect(`/supplier/dispatches/${open[0].id}/scan`);
+  const all = await loadDispatches(user.supplierId);
+  if (user.role === "supplier_scanner") {
+    // The warehouse person: only the newest dispatch made, and only while it is still to load.
+    const latest = latestDispatch(all);
+    if (latest && (latest.status === "planned" || latest.status === "loading")) redirect(`/supplier/dispatches/${latest.id}/scan`);
+  } else {
+    const open = all
+      .filter((d) => d.status === "planned" || d.status === "loading")
+      .sort((a, b) => Number(b.status === "loading") - Number(a.status === "loading") || a.due_on.localeCompare(b.due_on));
+    if (open[0]) redirect(`/supplier/dispatches/${open[0].id}/scan`);
+  }
   return (
     <EmptyState
       title="Nothing to scan"

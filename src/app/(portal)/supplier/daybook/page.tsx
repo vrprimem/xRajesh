@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { DayBookView } from "@/components/supplier/day-book";
 import { requirePortalUser } from "@/lib/auth";
-import { bookRange, bookShow } from "@/lib/day-book";
+import { bookPick, bookRange, bookShow } from "@/lib/day-book";
 import { todayIST } from "@/lib/format";
 import { loadDayBook } from "@/server/day-book-data";
 import { ownerPage } from "@/server/staff-pages";
@@ -16,5 +16,5 @@ export default async function SupplierDayBookPage({ searchParams }: { searchPara
   const today = todayIST();
   const range = bookRange(sp.from, sp.to, today);
   const data = await loadDayBook(user.supplierId, range.from, range.to);
-  return <DayBookView data={data} range={range} show={bookShow(sp.show)} today={today} base="/supplier/daybook" dispatchHref={(d) => `/supplier/dispatches/${d}`} title="Day book" />;
+  return <DayBookView data={data} range={range} show={bookShow(sp.show)} pick={bookPick(sp)} today={today} base="/supplier/daybook" dispatchHref={(d) => `/supplier/dispatches/${d}`} title="Day book" />;
 }

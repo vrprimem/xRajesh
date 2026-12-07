@@ -72,6 +72,7 @@ export function quickRanges(today: string): (BookRange & { label: string })[] {
     { label: "Today", from: today, to: today },
     { label: "Yesterday", from: addDays(today, -1), to: addDays(today, -1) },
     { label: "Last 7 days", from: addDays(today, -6), to: today },
+    { label: "Last 30 days", from: addDays(today, -29), to: today },
     { label: "This month", from: `${month}-01`, to: today },
     { label: "Last month", from: `${lastMonthEnd.slice(0, 7)}-01`, to: lastMonthEnd },
   ];
@@ -110,6 +111,27 @@ export function timeSpan(first: string, last: string): string {
 }
 
 // ---- What to show ----
+
+/** The other filters, from the address (?item=&product=&by=): one supply, one product, one person; empty is all. */
+export type BookPick = { item: string; product: string; by: string };
+
+export function bookPick(sp: Record<string, unknown>): BookPick {
+  const one = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : "");
+  return { item: one(sp.item), product: one(sp.product), by: one(sp.by) };
+}
+
+/**
+ * The book with only what was picked: a supply keeps its goods in only, a product its loading only, a person what they
+ * entered, scanned or sent (the user, 2026-12-08: Rajesh "should get more filters").
+ */
+export function pickBook(book: DayBook, pick: BookPick): DayBook {
+  const byWho = <E extends { who: string }>(e: E) => !pick.by || e.who === pick.by;
+  return {
+    in: pick.product ? [] : book.in.filter((e) => (!pick.item || e.item_id === pick.item) && byWho(e)),
+    loaded: pick.item ? [] : book.loaded.filter((e) => (!pick.product || e.product_id === pick.product) && byWho(e)),
+    sent: pick.item || pick.product ? [] : book.sent.filter(byWho),
+  };
+}
 
 export const BOOK_SHOWS = ["all", "in", "out"] as const;
 export type BookShow = (typeof BOOK_SHOWS)[number];

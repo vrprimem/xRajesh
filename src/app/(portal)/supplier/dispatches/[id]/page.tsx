@@ -4,7 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { DispatchPanel } from "@/components/supplier/dispatch-panel";
 import { PageTitle, buttonClass } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
-import { loadDispatch, loadProductPhotos, loadProducts } from "@/server/supplier-data";
+import { latestDispatch } from "@/lib/supplier";
+import { loadDispatch, loadDispatches, loadProductPhotos, loadProducts } from "@/server/supplier-data";
 
 export const metadata: Metadata = { title: "Dispatch" };
 
@@ -20,6 +21,8 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
   // One VRPRIME deleted for good, or another supplier's (the database returns nothing for it): the list instead.
   if (!detail) redirect("/supplier/dispatches");
   if (detail.dispatch.supplier_id !== user.supplierId) notFound();
+  // The warehouse person sees only the newest dispatch made.
+  if (!owner && latestDispatch(await loadDispatches(user.supplierId))?.id !== id) redirect("/supplier/dispatches");
   return (
     <>
       <PageTitle

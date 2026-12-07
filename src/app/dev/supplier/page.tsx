@@ -13,7 +13,9 @@ import { MoneyPanel } from "@/components/supplier/money-panel";
 import { OutputChart } from "@/components/supplier/output-chart";
 import { PlanForm } from "@/components/supplier/plan-form";
 import { PlanList } from "@/components/supplier/plan-list";
-import { ForecastTable, LinePlanCard, LinesEditor, TargetList } from "@/components/supplier/forecast-panel";
+import { ForecastTable, LinePlanCard, LinesEditor, SignalBoard } from "@/components/supplier/forecast-panel";
+import { controlRoom, dispatchSignals, planSignals, supplySignals, targetSignals } from "@/lib/signals";
+import { ITEM_KIND_LABEL, formatBoxes, type ItemUnit } from "@/lib/supplies";
 import { ProduceList } from "@/components/supplier/produce-list";
 import { forecastLiveLike, forecastSample } from "./forecast-sample";
 import { ProductionForm, ProductionLog, ReadyStockTable, RecipeEditor } from "@/components/supplier/production-panel";
@@ -24,11 +26,12 @@ import { StaffLogins, SupplierLogins } from "@/components/supplier/supplier-admi
 import { SuppliesPanel } from "@/components/supplier/supplies-panel";
 import { SyncCard } from "@/components/supplier/sync-card";
 import { GodownDemo } from "./godown-demo";
-import { DayBookView } from "@/components/supplier/day-book";
+import { BookDates, DayBookView } from "@/components/supplier/day-book";
 import { dayBookSample, sampleDispatchHref } from "./daybook-sample";
 import { Card, PageTitle, SectionHead, buttonClass } from "@/components/ui";
 import { PHONE_LINKS, supplierLinks } from "@/lib/supplier-nav";
-import { bookRange, bookShow } from "@/lib/day-book";
+import { latestDispatch } from "@/lib/supplier";
+import { bookPick, bookRange, bookShow } from "@/lib/day-book";
 import { todayIST } from "@/lib/format";
 import { isLow, recipeUses } from "@/lib/supplies";
 import type { DispatchDetail, DispatchSummary, PlanRow, ProduceRow, StockRow } from "@/server/supplier-data";
@@ -175,10 +178,34 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
 
       {view === "home" ? (
         <div className="flex flex-col gap-4">
-          <PageTitle title="Today" sub="2 things need your answer" />
+          <PageTitle title="Kya karna hai" sub="2 cheez ka jawab dena hai" />
+          <SignalBoard
+            forecast={sp.fc === "live" ? forecastLiveLike(todayIST()) : forecastSample(todayIST())}
+            extra={[
+              ...dispatchSignals(DISPATCHES, todayIST(), "hi", (id) => `/dev/supplier?view=dispatch&d=${id}`),
+              ...supplySignals(f.items, "hi", "/dev/supplier?view=supplies", (i) => formatBoxes(Math.max(0, i.on_hand), i.unit as ItemUnit, null)),
+              ...planSignals(PLANS, todayIST(), "#plans"),
+            ]}
+            photos={PHOTOS}
+            canAnswer
+            lang="hi"
+            label="Kya karna hai"
+            allLabel="Sab"
+            empty="Sab theek hai. Kuch karna baaki nahi."
+            filters={[
+              { key: "light:bad", label: "Abhi karo" },
+              { key: "light:warn", label: "Aaj dekho" },
+              { key: "due:today", label: "Aaj tak" },
+              { key: "due:week", label: "Is hafte" },
+              { key: "kind:target", label: "Banana hai" },
+              { key: "kind:dispatch", label: "Dispatch" },
+              { key: "kind:supply", label: "Supplies kam" },
+            ]}
+          />
+          <BookDates base="/dev/supplier" today={todayIST()} keep={{ view: "daybook" }} />
           {sp.old === "1" ? null : <LinePlanCard forecast={sp.fc === "live" ? forecastLiveLike(todayIST()) : forecastSample(todayIST())} photos={PHOTOS} canAnswer />}
           <Card className="g-pad">
-            <SectionHead title="What VRPRIME wants next" sub="Make these, tell VRPRIME how far you are, and make the dispatch when ready." />
+            <SectionHead id="plans" title="What VRPRIME wants next" sub="Make these, tell VRPRIME how far you are, and make the dispatch when ready." />
             <PlanList plans={PLANS} who="owner" dispatchBase="/dev/supplier" photos={PHOTOS} />
           </Card>
           {sp.old === "1" ? (
@@ -186,17 +213,10 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
               <SectionHead title="Produce now" sub="Products under their minimum at VRPRIME, counting what is already on the way." />
               <ProduceList rows={PRODUCE} canAnswer photos={PHOTOS} />
             </Card>
-          ) : (
-            <>
-              <Card className="g-pad">
-                <SectionHead title="Kya banana hai" sub="VRPRIME mein jo product minimum se neeche hai: kitna banana hai, kab tak bhejna hai, aur VRPRIME mein kitne din ka stock bacha hai." />
-                <TargetList forecast={sp.fc === "live" ? forecastLiveLike(todayIST()) : forecastSample(todayIST())} canAnswer photos={PHOTOS} />
-              </Card>
-            </>
-          )}
+          ) : null}
           <MonthCartons dispatches={DISPATCHES} />
           <DispatchList dispatches={DISPATCHES} base="/dev/supplier" who={who} photos={PHOTOS} warehouse="Bhiwandi" emptyBody="" />
-          {sp.old === "1" ? <StockTable rows={STOCK} canSetMin={false} /> : <ForecastTable forecast={forecastSample(todayIST())} canEdit={false} />}
+          {sp.old === "1" ? <StockTable rows={STOCK} canSetMin={false} /> : <><LinesEditor supplierId={SUPPLIER} lines={forecastSample(todayIST()).lines} /><ForecastTable forecast={forecastSample(todayIST())} canEdit={false} canSetLine /></>}
         </div>
       ) : null}
 
@@ -204,10 +224,28 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
         // VRPRIME's side of the dashboard, on Rajesh's supplier page: the same targets, plus the lines and minimums to set.
         <div className="flex flex-col gap-4">
           <PageTitle title="Rajesh Industries" sub="Sends to Bhiwandi" />
-          <Card className="g-pad">
-            <SectionHead title="What to make" sub="What Rajesh Industries has been asked to make, by when, and the answer. Raised when stock goes under the minimum." />
-            <TargetList forecast={forecastSample(todayIST())} canAnswer={false} />
-          </Card>
+          {(() => {
+            const fc = forecastSample(todayIST());
+            const rows = [
+              ...dispatchSignals(DISPATCHES, todayIST(), "en", (id) => `/dev/supplier?view=dispatch&d=${id}`, true),
+              ...supplySignals(f.items, "en", "/dev/supplier?view=godown&who=vrprime", (i) => formatBoxes(Math.max(0, i.on_hand), i.unit as ItemUnit, null)),
+            ];
+            const low = f.items.filter((i) => i.active && i.low_level !== null && i.on_hand <= i.low_level);
+            const kinds = Object.fromEntries([...new Set(low.map((i) => i.kind))].map((k) => [k, ITEM_KIND_LABEL[k]]));
+            return (
+              <SignalBoard
+                forecast={fc}
+                extra={rows}
+                photos={PHOTOS}
+                canAnswer={false}
+                lang="en"
+                label="Control room"
+                empty="Nothing in this filter."
+                searchLabel="Search a product, dispatch or supply"
+                {...controlRoom([...targetSignals(fc, "en"), ...rows], fc.lines, kinds)}
+              />
+            );
+          })()}
           <LinePlanCard forecast={forecastSample(todayIST())} photos={PHOTOS} />
           <LinesEditor supplierId="00000000-0000-4000-8000-000000000001" lines={forecastSample(todayIST()).lines} />
           <ForecastTable forecast={forecastSample(todayIST())} canEdit warehouse="Bhiwandi" />
@@ -226,6 +264,7 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
             data={dayBookSample(today, range)}
             range={range}
             show={bookShow(sp.show)}
+            pick={bookPick(sp)}
             today={today}
             base="/dev/supplier"
             keep={keep}
@@ -311,7 +350,13 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
         </>
       ) : null}
 
-      {view === "dispatch" ? (
+      {view === "dispatch" && who === "scanner" ? (
+        // Mahesh: only the newest dispatch made, as on his real Dispatch page.
+        <div className="flex flex-col gap-4">
+          <PageTitle title="Dispatches" sub="Cartons scanned against planned" />
+          <DispatchList dispatches={[latestDispatch(DISPATCHES)!]} base="/dev/supplier" who="scanner" photos={PHOTOS} warehouse="Bhiwandi" emptyBody="The owner has not planned a dispatch yet." />
+        </div>
+      ) : view === "dispatch" ? (
         <>
           <PageTitle title="Dispatch 7" />
           <DispatchPanel detail={DETAIL} who={panelWho} base="/dev/supplier" photos={PHOTOS} products={PRODUCTS} deletedHref="/dev/supplier?view=vrprime" />

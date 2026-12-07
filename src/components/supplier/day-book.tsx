@@ -13,16 +13,58 @@ import {
   dayHeading,
   quickRanges,
   rangeLabel,
+  pickBook,
   timeSpan,
   type BookDay,
   type BookEntry,
   type BookItem,
+  type BookPick,
   type BookRange,
   type BookShow,
 } from "@/lib/day-book";
 import { formatNumber, noun } from "@/lib/format";
 import { formatBoxes, formatQty } from "@/lib/supplies";
 import type { DayBookData } from "@/server/day-book-data";
+
+/**
+ * Rajesh's home: the day book a tap away, by date (the user, 2026-12-08: "date filters if he wants to sort things date
+ * wise like how much goods were came in which date").
+ */
+export function BookDates({ base, today, keep = {} }: { base: string; today: string; keep?: Record<string, string> }) {
+  const hi: Record<string, string> = { Today: "Aaj", Yesterday: "Kal", "Last 7 days": "7 din", "Last 30 days": "30 din", "This month": "Is mahine", "Last month": "Pichhle mahine" };
+  return (
+    <Card className="g-pad flex flex-col gap-3">
+      <SectionHead title="Date se dekho" sub="Kis din kitna maal aaya, kitna load hua, kya bheja: din chuno." />
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" role="group" aria-label="Date se dekho">
+        {quickRanges(today).map((q) => (
+          <Link key={q.label} href={`${base}?${new URLSearchParams({ ...keep, from: q.from, to: q.to })}`} className="flex h-9 shrink-0 items-center rounded-full border border-frame bg-surface px-3.5 text-[13.5px] font-medium focus-ring hover:border-ink">
+            {hi[q.label] ?? q.label}
+          </Link>
+        ))}
+        <Link href={`${base}?${new URLSearchParams({ ...keep, show: "in" })}`} className="flex h-9 shrink-0 items-center rounded-full border border-frame bg-surface px-3.5 text-[13.5px] font-medium focus-ring hover:border-ink">
+          Sirf maal aaya
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
+/** A drop-down filter in the dates form: one supply, product or person, or all of them. */
+function Pick({ name, label, value, options }: { name: string; label: string; value: string; options: [string, string][] }) {
+  return (
+    <label className="flex min-w-[9.5rem] flex-1 flex-col gap-1.5 text-[15px] font-semibold min-[520px]:max-w-[13rem]">
+      {label}
+      <select name={name} defaultValue={value} className="input">
+        <option value="">All</option>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 /** How much came in: "30 boxes · 1,200 pcs" when it comes in boxes, else "12.5 kg". */
 function inQty(qty: number, item: BookItem | undefined): string {
@@ -166,6 +208,7 @@ export function DayBookView({
   today,
   base,
   keep = {},
+  pick = { item: "", product: "", by: "" },
   dispatchHref,
   title,
 }: {
@@ -175,13 +218,21 @@ export function DayBookView({
   today: string;
   base: string;
   keep?: Record<string, string>;
+  /** One supply, product or person picked (?item=&product=&by=). */
+  pick?: BookPick;
   /** Where a dispatch named in it opens. */
   dispatchHref: (id: string) => string;
   title: string;
 }) {
-  const days = bookDays(data.book, show);
+  const days = bookDays(pickBook(data.book, pick), show);
+  const picked = Object.fromEntries(Object.entries(pick).filter(([, v]) => v)) as Record<string, string>;
+  // What can be picked: the supplies that came in, the products loaded and the people, on these dates.
+  const byLabel = (a: [string, string], b: [string, string]) => a[1].localeCompare(b[1], "en-IN");
+  const itemOptions = [...new Set(data.book.in.map((e) => e.item_id))].map((id) => [id, data.items[id]?.name ?? "Removed supply"] as [string, string]).sort(byLabel);
+  const productOptions = [...new Set(data.book.loaded.map((e) => e.product_id))].map((id) => [id, data.products[id] ?? "Removed product"] as [string, string]).sort(byLabel);
+  const people = [...new Set([...data.book.in, ...data.book.loaded, ...data.book.sent].map((e) => e.who).filter(Boolean))].sort();
   const totals = bookTotals(days);
-  const href = (r: BookRange, s: BookShow) => `${base}?${new URLSearchParams({ ...keep, from: r.from, to: r.to, ...(s === "all" ? {} : { show: s }) })}`;
+  const href = (r: BookRange, s: BookShow, p: Record<string, string> = picked) => `${base}?${new URLSearchParams({ ...keep, from: r.from, to: r.to, ...(s === "all" ? {} : { show: s }), ...p })}`;
   const item = (id: string) => data.items[id];
   const product = (id: string) => data.products[id] ?? "Removed product";
   const bill = (path: string | null) => (path ? data.bills[path] : undefined);
@@ -225,9 +276,17 @@ export function DayBookView({
             To
             <input type="date" name="to" defaultValue={range.to} max={today} required className="input" />
           </label>
+          {itemOptions.length ? <Pick name="item" label="Supply" value={pick.item} options={itemOptions} /> : null}
+          {productOptions.length ? <Pick name="product" label="Product" value={pick.product} options={productOptions} /> : null}
+          {people.length > 1 ? <Pick name="by" label="Person" value={pick.by} options={people.map((w) => [w, w])} /> : null}
           <button type="submit" className={buttonClass("primary", "w-full min-[520px]:w-auto")}>
-            Show these dates
+            Show
           </button>
+          {Object.keys(picked).length ? (
+            <Link href={href(range, show, {})} className={buttonClass("row")}>
+              Clear filters
+            </Link>
+          ) : null}
         </form>
         <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="What to show">
           {BOOK_SHOWS.map((s) => (

@@ -23,6 +23,7 @@ export function GodownDemo({ view }: { view: "staff" | "owner" | "vrprime" }) {
 
   return (
     <Godown
+      scanHref="/dev/supplier?view=scan&who=scanner"
       items={items}
       products={products}
       events={events}

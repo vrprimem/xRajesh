@@ -19,9 +19,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// The browser bar matches the header: white in light, deep indigo in dark.
+// The browser bar matches the header: white in light, matte black in dark.
 const LIGHT_BAR = "#ffffff";
-const DARK_BAR = "#161834";
+const DARK_BAR = "#141414";
 
 /** Form controls follow the chosen mode; Auto follows the phone or computer. */
 export async function generateViewport(): Promise<Viewport> {

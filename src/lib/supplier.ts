@@ -206,6 +206,14 @@ export type DispatchCounts = { planned: number; loaded: number; left: number; vo
  * Cartons scanned against planned. Planned comes from the plan's lines (a reprint or a void does not change the plan);
  * loaded, left (label not scanned and not void) and voided come from the labels.
  */
+/**
+ * The one dispatch the warehouse person sees: the newest one made, unless it was cancelled (the user, 2026-12-08:
+ * "Mahesh should see only latest dispatch created for him to scan"). Null when there is none.
+ */
+export function latestDispatch<D extends { status: string; created_at: string }>(list: readonly D[]): D | null {
+  return list.filter((d) => d.status !== "cancelled").reduce<D | null>((best, d) => (!best || d.created_at > best.created_at ? d : best), null);
+}
+
 export function dispatchCounts(lines: { cartons: number }[], cartons: CartonLite[]): DispatchCounts {
   const counts: DispatchCounts = { planned: 0, loaded: 0, left: 0, voided: 0, units: 0 };
   for (const l of lines) counts.planned += l.cartons;

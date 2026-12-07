@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/supplier/entry-kit";
 import { WithPhoto } from "@/components/supplier/product-photo";
 import { useToast } from "@/components/toast";
@@ -29,6 +29,8 @@ import {
   type Urgency,
 } from "@/lib/forecast";
 import { addDays, formatDateTime, formatNumber } from "@/lib/format";
+import { fineCount, targetSignals, type Lang, type Signal } from "@/lib/signals";
+import { SignalList, type SignalFilter, type SignalStat } from "@/components/supplier/signal-list";
 import { deleteLine, holdTarget, respondProduce, saveLine, setProductLine, setThreshold } from "@/server/actions/supplier";
 
 // Rajesh's dashboard: what to make and by when (targets raised when VRPRIME's stock goes under the minimum), how each
@@ -309,6 +311,66 @@ export function TargetList({ forecast, canAnswer, photos = {} }: { forecast: For
 
 type Picked = { p: ForecastProduct & { request: Target }; line?: ForecastLine; item?: QueueItem };
 
+/**
+ * The signal list with the targets in it: each target a row with its light, and the other rows given (dispatches, low
+ * supplies, send plans). A target opens its card: photo, numbers, line, hold, and (for Rajesh) the answer buttons.
+ */
+export function SignalBoard({
+  forecast,
+  extra = [],
+  photos = {},
+  canAnswer,
+  lang,
+  stats,
+  filters,
+  label,
+  empty,
+  allLabel,
+  searchLabel,
+}: {
+  forecast: Forecast | null;
+  extra?: Signal[];
+  photos?: Record<string, string>;
+  canAnswer: boolean;
+  lang: Lang;
+  stats?: SignalStat[];
+  filters?: SignalFilter[];
+  label: string;
+  empty?: string;
+  allLabel?: string;
+  searchLabel?: string;
+}) {
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const rows = useMemo(() => {
+    const all = [...(forecast ? targetSignals(forecast, lang) : []), ...extra];
+    const fine = forecast ? fineCount(forecast) : 0;
+    if (fine)
+      all.push({
+        key: "fine",
+        light: "ok",
+        title: lang === "hi" ? `${fine} product theek hain` : `${fine} products fine`,
+        sub: lang === "hi" ? "VRPRIME mein stock minimum se upar" : "Above their minimum at the warehouse",
+        tags: ["kind:fine"],
+      });
+    return all;
+  }, [forecast, extra, lang]);
+  const open = (key: string) => {
+    if (!forecast || !key.startsWith("target:")) return;
+    const id = key.slice("target:".length);
+    const p = liveTargets(forecast).find((x) => x.request.id === id);
+    if (!p) return;
+    let at: { line: ForecastLine; item: QueueItem } | undefined;
+    for (const plan of linePlans(forecast).plans) for (const item of plan.queue) if (item.product.product_id === p.product_id) at = { line: plan.line, item };
+    setPicked({ p, line: at?.line, item: at?.item });
+  };
+  return (
+    <>
+      <SignalList rows={rows} stats={stats} filters={filters} onOpen={forecast ? open : undefined} label={label} empty={empty} allLabel={allLabel} searchLabel={searchLabel} />
+      {picked && forecast ? <ProductSheet picked={picked} photo={photos[picked.p.product_id]} today={forecast.today} canAnswer={canAnswer} onClose={() => setPicked(null)} /> : null}
+    </>
+  );
+}
+
 const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -523,7 +585,7 @@ function LineCell({ p, lines }: { p: ForecastProduct; lines: ForecastLine[] }) {
   const [pending, startTransition] = useTransition();
   return (
     <select
-      className="input !min-h-9 !py-1"
+      className="input !min-h-9 min-w-[9.5rem] !py-1"
       aria-label={`Line for ${p.name}`}
       disabled={pending}
       value={p.line_id ?? ""}
@@ -556,16 +618,17 @@ function status(p: ForecastProduct, today: string) {
  * Every product's stock at VRPRIME with its selling speed and days of stock left. VRPRIME (canEdit) also sets the
  * minimum and the line here.
  */
-export function ForecastTable({ forecast, canEdit, warehouse = "" }: { forecast: Forecast; canEdit: boolean; warehouse?: string }) {
+export function ForecastTable({ forecast, canEdit, canSetLine = false, warehouse = "" }: { forecast: Forecast; canEdit: boolean; /** Rajesh: his products' lines, not the minimums. */ canSetLine?: boolean; warehouse?: string }) {
   const lineName = new Map(forecast.lines.map((l) => [l.id, l.name]));
   const rows = [...forecast.products].sort((a, b) => (a.days_left ?? Infinity) - (b.days_left ?? Infinity) || a.name.localeCompare(b.name));
   return (
     <Card className="ledger-card">
       <div className="g-pad pb-2">
-        <p className="t-card-title">VRPRIME {warehouse} mein stock aur kitne din chalega</p>
-        <p className="t-caption mt-0.5">
-          {forecast.synced_at ? `Stock inventory software se ${formatDateTime(forecast.synced_at)} pe liya; har 30 minute mein update hota hai.` : "Inventory software se stock abhi liya nahi gaya."} Roz bikri = pichhle 14 din mein roz kitna gaya. Kitne din mein raste wala maal bhi gina hai.
-        </p>
+        <SectionHead
+          className="!mb-0"
+          title={`VRPRIME ${warehouse ? `${warehouse} ` : ""}stock`}
+          sub={`${forecast.synced_at ? `Stock inventory software se ${formatDateTime(forecast.synced_at)} pe liya; har 30 minute mein update hota hai.` : "Inventory software se stock abhi liya nahi gaya."} Roz bikri = pichhle 14 din mein roz kitna gaya. Kitne din mein raste wala maal bhi gina hai.`}
+        />
       </div>
       <table className="ledger">
         <thead>
@@ -586,7 +649,7 @@ export function ForecastTable({ forecast, canEdit, warehouse = "" }: { forecast:
               <th scope="row" className="text-left font-semibold">
                 {p.name}
               </th>
-              <td>{canEdit ? <LineCell p={p} lines={forecast.lines} /> : p.line_id ? (lineName.get(p.line_id) ?? "-") : <span className="text-muted">koi nahi</span>}</td>
+              <td>{canEdit || canSetLine ? <LineCell p={p} lines={forecast.lines} /> : p.line_id ? (lineName.get(p.line_id) ?? "-") : <span className="text-muted">koi nahi</span>}</td>
               <td className="num tabular-nums">{p.linked ? formatNumber(p.stock) : "-"}</td>
               <td className="num tabular-nums">{formatNumber(p.transit)}</td>
               <td className="num tabular-nums">{p.sold_per_day === null ? <span className="text-muted">pata chal raha</span> : formatNumber(Math.round(p.sold_per_day))}</td>

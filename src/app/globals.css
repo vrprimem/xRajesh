@@ -4,7 +4,7 @@
    VRPRIME Supplier Portal: "Indigo modern".
    Light and calm: white cards on a soft indigo-grey page, indigo for the main action and the page you are on, rounded
    shapes, bold Plus Jakarta Sans. Dispatch stages carry their own colours everywhere (amber to load, blue on the way, green arrived);
-   red is only for what is wrong. Dark is deep indigo with light ink. Auto (no data-theme on <html>) follows the phone or
+   red is only for what is wrong. Dark is matte black with white ink and only red, orange and green lights (the default). Auto (no data-theme on <html>) follows the phone or
    computer. Every text colour is at least 4.5:1 against its background.
    ===================================================================================================================== */
 
@@ -80,109 +80,143 @@
 /* Dark: chosen, or Auto on a device set to dark. The two blocks are the same. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #0d0e1f;
-  --surface: #161834;
-  --surface2: #1d2044;
-  --panel2: #2a2e5c;
-  --pop: #1d2044;
-  --frame: #2f3366;
-  --line: #7c81b8;
-  --line-soft: #262a52;
-  --ink: #eef0ff;
-  --muted: #dadcfb;
-  --faint: #bfc3ee;
-  --accent-hover: #6366f1;
-  --accent-soft: #272a66;
-  --accent-text: #a5b4fc;
-  --bar: #818cf8;
-  --focus: #a5b4fc;
-  --info: #7dd3fc;
-  --info-soft: #0c2a43;
-  --info-ink: #e0f2fe;
-  --ok: #4ade80;
-  --ok-soft: #072d18;
-  --ok-ink: #bbf7d0;
-  --warn: #fbbf24;
-  --warn-soft: #3b2a06;
-  --warn-ink: #fef3c7;
-  --bad: #f87171;
-  --bad-soft: #450a0a;
-  --bad-text: #fecaca;
+  --canvas: #0f0f0f;
+  --surface: rgba(24, 24, 28, 0.5);
+  --surface2: rgba(44, 44, 50, 0.5);
+  --panel2: #2c2c2c;
+  --pop: #1f1f1f;
+  --frame: #333333;
+  --line: #6b6b6b;
+  --line-soft: #262626;
+  --ink: #e8e8ea;
+  --muted: #a1a1aa;
+  --faint: #8a8a90;
+  --accent: #e8e8ea;
+  --accent-hover: #e5e5e5;
+  --accent-ink: #111111;
+  --accent-soft: #2a2a2a;
+  --accent-text: #e8e8ea;
+  --primary-edge: #ffffff;
+  --bar: #ffffff;
+  --focus: #ffffff;
+  --info: #a1a1aa;
+  --info-soft: #262626;
+  --info-ink: #e8e8ea;
+  --ok: #30d158;
+  --ok-soft: #0f2a17;
+  --ok-ink: #c9f7d5;
+  --warn: #ff9f0a;
+  --warn-soft: #33220a;
+  --warn-mark: #ff9f0a;
+  --warn-ink: #ffe2b8;
+  --bad: #ff453a;
+  --bad-soft: #3a1210;
+  --bad-text: #ffc9c5;
   --bad-ink: #000000;
-  --madder: #f87171;
-  --scrim: rgba(0, 0, 0, 0.7);
-  --header: #161834;
-  --header-raised: #1d2044;
-  --header-ink: #eef0ff;
-  --header-muted: #dadcfb;
-  --header-line: #262a52;
-  --hero: #1d2044;
-  --hero-kicker: #a5b4fc;
-  --row-hover: #1d2044;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-pop: 0 18px 40px -16px rgba(0, 0, 0, 0.9);
-  --stage-load-soft: #3b2a06;
-  --stage-load-text: #fde68a;
-  --stage-way-soft: #0c2a43;
-  --stage-way-text: #bae6fd;
-  --stage-done-soft: #072d18;
-  --stage-done-text: #bbf7d0;
-  --stage-off-soft: #23263f;
-  --stage-off-text: #d1d5db;
+  --madder: #ff453a;
+  --scrim: rgba(0, 0, 0, 0.75);
+  --header: rgba(12, 12, 14, 0.92);
+  --header-raised: rgba(30, 30, 34, 0.6);
+  --header-ink: #e8e8ea;
+  --header-muted: #a1a1aa;
+  --header-line: #262626;
+  --hero: rgba(24, 24, 28, 0.5);
+  --hero-ink: #e8e8ea;
+  --hero-kicker: #bdbdbd;
+  --row-hover: rgba(255, 255, 255, 0.06);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 18px 40px -16px rgba(0, 0, 0, 0.95);
+  --stage-load: #ff9f0a;
+  --stage-load-ink: #1a0f00;
+  --stage-load-soft: #33220a;
+  --stage-load-text: #ffd08a;
+  --stage-way: #ffffff;
+  --stage-way-ink: #111111;
+  --stage-way-soft: #262626;
+  --stage-way-text: #ffffff;
+  --stage-done: #30d158;
+  --stage-done-ink: #04210f;
+  --stage-done-soft: #0f2a17;
+  --stage-done-text: #c9f7d5;
+  --stage-off: #6b6b6b;
+  --stage-off-ink: #ffffff;
+  --stage-off-soft: #232323;
+  --stage-off-text: #d9d9d9;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --canvas: #0d0e1f;
-    --surface: #161834;
-    --surface2: #1d2044;
-    --panel2: #2a2e5c;
-    --pop: #1d2044;
-    --frame: #2f3366;
-    --line: #7c81b8;
-    --line-soft: #262a52;
-    --ink: #eef0ff;
-    --muted: #dadcfb;
-    --faint: #bfc3ee;
-    --accent-hover: #6366f1;
-    --accent-soft: #272a66;
-    --accent-text: #a5b4fc;
-    --bar: #818cf8;
-    --focus: #a5b4fc;
-    --info: #7dd3fc;
-    --info-soft: #0c2a43;
-    --info-ink: #e0f2fe;
-    --ok: #4ade80;
-    --ok-soft: #072d18;
-    --ok-ink: #bbf7d0;
-    --warn: #fbbf24;
-    --warn-soft: #3b2a06;
-    --warn-ink: #fef3c7;
-    --bad: #f87171;
-    --bad-soft: #450a0a;
-    --bad-text: #fecaca;
+    --canvas: #0f0f0f;
+    --surface: rgba(24, 24, 28, 0.5);
+    --surface2: rgba(44, 44, 50, 0.5);
+    --panel2: #2c2c2c;
+    --pop: #1f1f1f;
+    --frame: #333333;
+    --line: #6b6b6b;
+    --line-soft: #262626;
+    --ink: #e8e8ea;
+    --muted: #a1a1aa;
+    --faint: #8a8a90;
+    --accent: #e8e8ea;
+    --accent-hover: #e5e5e5;
+    --accent-ink: #111111;
+    --accent-soft: #2a2a2a;
+    --accent-text: #e8e8ea;
+    --primary-edge: #ffffff;
+    --bar: #ffffff;
+    --focus: #ffffff;
+    --info: #a1a1aa;
+    --info-soft: #262626;
+    --info-ink: #e8e8ea;
+    --ok: #30d158;
+    --ok-soft: #0f2a17;
+    --ok-ink: #c9f7d5;
+    --warn: #ff9f0a;
+    --warn-soft: #33220a;
+    --warn-mark: #ff9f0a;
+    --warn-ink: #ffe2b8;
+    --bad: #ff453a;
+    --bad-soft: #3a1210;
+    --bad-text: #ffc9c5;
     --bad-ink: #000000;
-    --madder: #f87171;
-    --scrim: rgba(0, 0, 0, 0.7);
-    --header: #161834;
-    --header-raised: #1d2044;
-    --header-ink: #eef0ff;
-    --header-muted: #dadcfb;
-    --header-line: #262a52;
-    --hero: #1d2044;
-    --hero-kicker: #a5b4fc;
-    --row-hover: #1d2044;
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-pop: 0 18px 40px -16px rgba(0, 0, 0, 0.9);
-    --stage-load-soft: #3b2a06;
-    --stage-load-text: #fde68a;
-    --stage-way-soft: #0c2a43;
-    --stage-way-text: #bae6fd;
-    --stage-done-soft: #072d18;
-    --stage-done-text: #bbf7d0;
-    --stage-off-soft: #23263f;
-    --stage-off-text: #d1d5db;
+    --madder: #ff453a;
+    --scrim: rgba(0, 0, 0, 0.75);
+    --header: rgba(12, 12, 14, 0.92);
+    --header-raised: rgba(30, 30, 34, 0.6);
+    --header-ink: #e8e8ea;
+    --header-muted: #a1a1aa;
+    --header-line: #262626;
+    --hero: rgba(24, 24, 28, 0.5);
+    --hero-ink: #e8e8ea;
+    --hero-kicker: #bdbdbd;
+    --row-hover: rgba(255, 255, 255, 0.06);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-pop: 0 18px 40px -16px rgba(0, 0, 0, 0.95);
+    --stage-load: #ff9f0a;
+    --stage-load-ink: #1a0f00;
+    --stage-load-soft: #33220a;
+    --stage-load-text: #ffd08a;
+    --stage-way: #ffffff;
+    --stage-way-ink: #111111;
+    --stage-way-soft: #262626;
+    --stage-way-text: #ffffff;
+    --stage-done: #30d158;
+    --stage-done-ink: #04210f;
+    --stage-done-soft: #0f2a17;
+    --stage-done-text: #c9f7d5;
+    --stage-off: #6b6b6b;
+    --stage-off-ink: #ffffff;
+    --stage-off-soft: #232323;
+    --stage-off-text: #d9d9d9;
   }
+}
+
+/* Soft and light type (the user, 2026-12-08: "soft silver with small text", "no need of bold"): the weight utilities read
+   these, so extrabold and bold become semibold, semibold becomes medium. */
+:root {
+  --font-weight-extrabold: 600;
+  --font-weight-bold: 600;
+  --font-weight-semibold: 500;
 }
 
 @theme inline {
@@ -229,11 +263,55 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 16px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 400;
   line-height: 1.55;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Matte black with a little neon-sunset mood behind the cards (the user, 2026-12-08: "a little bit background vibe"):
+   a warm pink-orange glow low on the screen, a cool teal one high up, and dark palm shapes on the skyline. Kept faint
+   and behind everything, so the text and the red, orange and green lights stay the loudest things. Dark mode only. */
+:root[data-theme="dark"] {
+  background: var(--canvas);
+}
+:root[data-theme="dark"] body {
+  background: transparent;
+}
+:root[data-theme="dark"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 180'><g fill='none' stroke='%23000' stroke-linecap='round' opacity='.95'><path d='M70 180 C72 140 80 105 96 74' stroke-width='7'/><path d='M96 74 q-30 -16 -62 2 M96 74 q-20 -30 -52 -30 M96 74 q6 -34 -10 -56 M96 74 q30 -26 62 -18 M96 74 q36 -4 58 20' stroke-width='5'/><path d='M500 180 C497 150 488 122 472 98' stroke-width='6'/><path d='M472 98 q-28 -12 -54 6 M472 98 q-14 -26 -42 -28 M472 98 q8 -28 -4 -48 M472 98 q26 -20 54 -12 M472 98 q30 0 46 22' stroke-width='4.5'/><path d='M560 180 C558 160 552 142 542 126' stroke-width='4'/><path d='M542 126 q-18 -8 -36 4 M542 126 q-8 -18 -28 -20 M542 126 q18 -14 38 -8 M542 126 q20 2 30 16' stroke-width='3.5'/></g></svg>")
+      bottom center / min(1100px, 160vw) auto no-repeat,
+    radial-gradient(120% 55% at 50% 108%, rgba(255, 110, 50, 0.42), rgba(255, 45, 149, 0.24) 45%, transparent 80%),
+    radial-gradient(70% 45% at 100% 0%, rgba(0, 200, 255, 0.18), transparent 70%),
+    radial-gradient(60% 40% at 0% 30%, rgba(170, 60, 255, 0.12), transparent 70%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    background: var(--canvas);
+  }
+  :root:not([data-theme]) body {
+    background: transparent;
+  }
+}
+/* See-through cards: the background shows through, blurred, so the text stays easy to read. Not on the header: a
+   blur there would pin the phone's bottom bar to the header (it is inside it). */
+:root[data-theme="dark"] .bg-surface,
+:root[data-theme="dark"] .sp-card,
+:root[data-theme="dark"] .vr-bottombar {
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+@media print {
+  body::before {
+    display: none !important;
+  }
 }
 ::selection {
   background: var(--accent-soft);
@@ -426,7 +504,7 @@ select optgroup {
 }
 .vr-hero .vr-seg button[aria-checked="true"] {
   background: #ffffff;
-  color: #4338ca;
+  color: var(--hero);
 }
 
 /* Sign-in: the switch between the two doors, Supplier and VRPRIME admin. */
@@ -467,8 +545,8 @@ select optgroup {
   /* ---- Type ---- */
   .t-h1 {
     font-family: var(--font-display);
-    font-size: 28px;
-    font-weight: 800;
+    font-size: 23px;
+    font-weight: 600;
     line-height: 1.15;
     letter-spacing: -0.02em;
     color: var(--ink);
@@ -476,47 +554,47 @@ select optgroup {
   }
   @media (min-width: 700px) {
     .t-h1 {
-      font-size: 32px;
+      font-size: 28px;
     }
   }
   .t-headline {
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.5;
     color: var(--muted);
   }
   .t-headline em {
     font-style: normal;
-    font-weight: 800;
+    font-weight: 600;
     color: var(--ink);
   }
   .t-card-title {
     font-family: var(--font-display);
-    font-size: 19px;
-    font-weight: 800;
+    font-size: 16.5px;
+    font-weight: 600;
     line-height: 1.3;
     letter-spacing: -0.01em;
     color: var(--ink);
   }
   .t-body {
-    font-size: 16px;
+    font-size: 15px;
     line-height: 1.55;
   }
   .t-caption {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: 13.5px;
+    font-weight: 400;
     line-height: 1.5;
     color: var(--muted);
   }
   .t-label {
-    font-size: 13.5px;
-    font-weight: 700;
+    font-size: 12.5px;
+    font-weight: 500;
     line-height: 1.3;
     color: var(--muted);
   }
   /* Big numbers: counters and totals. */
   .t-score {
     font-family: var(--font-display);
-    font-weight: 800;
+    font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -613,7 +691,7 @@ select optgroup {
     background: var(--accent);
     color: var(--accent-ink);
     border-color: var(--primary-edge);
-    box-shadow: 0 6px 14px -8px rgba(79, 70, 229, 0.7);
+    box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.45);
   }
   .g-btn-primary:hover:not(:disabled) {
     background: var(--accent-hover);

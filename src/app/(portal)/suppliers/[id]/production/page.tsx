@@ -29,7 +29,7 @@ export default async function SupplierProductionView({ params }: { params: Promi
   const supplier = await loadSupplier(id);
   if (!supplier) notFound();
   const v = await loadProductionView(id);
-  const moves = v.installed ? await loadItemMoves(id, addDays(v.today, -29)) : [];
+  const moves = v.installed ? await loadItemMoves(id, addDays(v.today, -365), 6000) : [];
   const week = v.days.slice(-7).reduce((sum, d) => sum + d.units, 0);
   const back = (
     <Link href={`/suppliers/${id}`} className={buttonClass("row")}>

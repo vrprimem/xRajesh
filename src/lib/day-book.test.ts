@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bookCsv, bookDays, bookRange, bookShow, bookTime, bookTotals, dayHeading, isDay, parseBook, quickRanges, rangeLabel, timeSpan } from "./day-book.ts";
+import { bookCsv, bookDays, bookPick, bookRange, bookShow, pickBook, bookTime, bookTotals, dayHeading, isDay, parseBook, quickRanges, rangeLabel, timeSpan } from "./day-book.ts";
 
 const TODAY = "2026-11-26";
 
@@ -20,7 +20,7 @@ test("the dates asked for are made sensible", () => {
 test("the quick choices, the headings and the times", () => {
   assert.deepEqual(
     quickRanges(TODAY).map((q) => `${q.label}: ${q.from} ${q.to}`),
-    ["Today: 2026-11-26 2026-11-26", "Yesterday: 2026-11-25 2026-11-25", "Last 7 days: 2026-11-20 2026-11-26", "This month: 2026-11-01 2026-11-26", "Last month: 2026-10-01 2026-10-31"],
+    ["Today: 2026-11-26 2026-11-26", "Yesterday: 2026-11-25 2026-11-25", "Last 7 days: 2026-11-20 2026-11-26", "Last 30 days: 2026-10-28 2026-11-26", "This month: 2026-11-01 2026-11-26", "Last month: 2026-10-01 2026-10-31"],
   );
   assert.equal(quickRanges("2026-01-03").at(-1)?.from, "2025-12-01", "last month in January is December");
   assert.equal(dayHeading(TODAY, TODAY), "Today · Thu, 26 Nov");
@@ -107,4 +107,21 @@ test("the spreadsheet lists every entry shown, oldest first", () => {
   assert.equal(lines[3], "2026-11-24,1:30 – 2:00 pm,Loaded,Kitchen Cleaner 500ml,240,pcs,,10,8,Mahesh,");
   assert.equal(lines.at(-1), "2026-11-26,12:30 pm,Dispatch sent,,1320,pcs,,40,7,Rajesh,38 of 40 cartons reached VRPRIME");
   assert.ok(bookCsv([], () => undefined, () => "").startsWith("Date,"), "an empty range still has its headings");
+});
+
+test("one supply, product or person picked keeps only theirs", () => {
+  const book = parseBook({
+    in: [
+      { id: 1, day: TODAY, at: "2026-11-26T05:00:00Z", who: "Mahesh", item_id: "a", qty: 5 },
+      { id: 2, day: TODAY, at: "2026-11-26T06:00:00Z", who: "Rajesh", item_id: "b", qty: 7 },
+    ],
+    loaded: [{ day: TODAY, first_at: "2026-11-26T07:00:00Z", last_at: "2026-11-26T08:00:00Z", who: "Mahesh", dispatch_id: "d", number: 1, status: "loading", product_id: "p", cartons: 3, units: 30 }],
+    sent: [{ day: TODAY, at: "2026-11-26T09:00:00Z", who: "Rajesh", dispatch_id: "d", number: 1, status: "closed", cartons: 3, units: 30, arrived: 0 }],
+  });
+  const n = (b: ReturnType<typeof pickBook>) => [b.in.length, b.loaded.length, b.sent.length];
+  assert.deepEqual(n(pickBook(book, bookPick({}))), [2, 1, 1], "nothing picked is everything");
+  assert.deepEqual(n(pickBook(book, bookPick({ item: "a" }))), [1, 0, 0]);
+  assert.deepEqual(n(pickBook(book, bookPick({ product: "p" }))), [0, 1, 0]);
+  assert.deepEqual(n(pickBook(book, bookPick({ by: "Mahesh" }))), [1, 1, 0]);
+  assert.deepEqual(bookPick({ item: ["x"], by: 3 }), { item: "", product: "", by: "" }, "only plain words count");
 });

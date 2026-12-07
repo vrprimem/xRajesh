@@ -41,6 +41,7 @@ declare
   lab jsonb;
   n int;
   blocked boolean;
+  ln_own uuid;
   t text;
   path text;
   i_bottle uuid;
@@ -734,26 +735,25 @@ begin
   select e into fcp from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_a::text;
   assert fcp->>'line_id' = ln_a::text, 'with the product''s line';
 
-  -- Only VRPRIME sets lines; Rajesh and VRPRIME see the forecast; nobody else.
+  -- VRPRIME and the supplier's own owner set lines (2026-12-08); a deactivated login cannot. Rajesh and VRPRIME see the
+  -- forecast; nobody else.
   perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  assert public.supplier_line_save(s_a, ln_a, 'Rat Balls', 4500) = ln_a, 'the supplier''s owner changes his own line';
+  perform public.supplier_product_set_line(p_a, ln_a);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_off, 'role', 'authenticated')::text, true);
   blocked := false;
   begin
     perform public.supplier_line_save(s_a, ln_a, 'Rat Balls', 99999);
   exception when insufficient_privilege then blocked := true;
   end;
-  assert blocked, 'the supplier cannot change a line';
-  blocked := false;
-  begin
-    perform public.supplier_product_set_line(p_a, null);
-  exception when insufficient_privilege then blocked := true;
-  end;
-  assert blocked, 'nor move a product';
+  assert blocked, 'a deactivated owner cannot change a line';
   blocked := false;
   begin
     perform public.supplier_line_delete(ln_a);
   exception when insufficient_privilege then blocked := true;
   end;
   assert blocked, 'nor remove a line';
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
   select count(*) into n from public.supplier_lines;
   assert n = 1, 'the supplier reads its own lines only';
   foreach t in array array[u_scan::text, u_oth::text, u_off::text] loop
@@ -1999,6 +1999,59 @@ begin
   assert n = 0, 'logins of a deactivated supplier see nothing';
   reset role;
   update public.suppliers set active = true where id = s_a;
+
+  -- Production lines: the supplier's owner sets his own (add, change, put a product on one, remove), never another
+  -- supplier's; the warehouse person cannot.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  ln_own := public.supplier_line_save(s_a, null, 'SP owner line', 1500);
+  assert (select daily_units from public.supplier_lines where id = ln_own) = 1500, 'the owner adds a line of his own';
+  perform public.supplier_line_save(s_a, ln_own, 'SP owner line', 1800);
+  assert (select daily_units from public.supplier_lines where id = ln_own) = 1800, 'the owner changes his line';
+  perform public.supplier_product_set_line(p_a, ln_own);
+  assert (select line_id from public.supplier_products where id = p_a) = ln_own, 'the owner puts his product on his line';
+  blocked := false;
+  begin
+    perform public.supplier_line_save(s_b, null, 'SP not mine', 1000);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'the owner cannot add a line to another supplier';
+  blocked := false;
+  begin
+    perform public.supplier_product_set_line(p_b, null);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'the owner cannot change another supplier''s product line';
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_scan, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  blocked := false;
+  begin
+    perform public.supplier_line_save(s_a, ln_own, 'SP owner line', 10);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'the warehouse person cannot change a line';
+  blocked := false;
+  begin
+    perform public.supplier_line_delete(ln_own);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'the warehouse person cannot remove a line';
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_oth, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  blocked := false;
+  begin
+    perform public.supplier_line_delete(ln_own);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'another supplier''s owner cannot remove the line';
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.supplier_line_delete(ln_own);
+  assert (select line_id from public.supplier_products where id = p_a) is null, 'removing his line leaves the product without one';
+  reset role;
 
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   set local role anon;

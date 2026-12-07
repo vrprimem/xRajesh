@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Scanner } from "@/components/supplier/scanner";
 import { requirePortalUser } from "@/lib/auth";
-import { dispatchCounts } from "@/lib/supplier";
-import { loadDispatch } from "@/server/supplier-data";
+import { dispatchCounts, latestDispatch } from "@/lib/supplier";
+import { loadDispatch, loadDispatches } from "@/server/supplier-data";
 
 export const metadata: Metadata = { title: "Scan cartons" };
 
@@ -17,6 +17,8 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   // One VRPRIME deleted for good, or another supplier's: the list instead.
   if (!detail) redirect("/supplier/dispatches");
   if (detail.dispatch.supplier_id !== user.supplierId) notFound();
+  // The warehouse person scans only the newest dispatch made: an older one sends him to that one.
+  if (user.role === "supplier_scanner" && latestDispatch(await loadDispatches(user.supplierId))?.id !== id) redirect("/supplier/scan");
   const back = `/supplier/dispatches/${id}`;
   if (detail.dispatch.status !== "planned" && detail.dispatch.status !== "loading") redirect(back);
   const counts = dispatchCounts(detail.lines, detail.cartons);

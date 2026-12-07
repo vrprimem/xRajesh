@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
+import { TitleWithHint } from "@/components/hint";
 import { InboxIcon } from "@/components/icons";
+
+/** A card explanation this short (a date, a count) stays in view; a longer one hides behind an "i". */
+const SHORT_SUB = 48;
 
 // The shared pieces every screen is made of. Every look lives in globals.css; these only pick classes.
 
@@ -82,10 +86,17 @@ export function SectionHead({ title, sub, action, id, className = "" }: { title:
   return (
     <header className={`g-head flex flex-wrap items-start justify-between gap-x-4 gap-y-2 ${className}`}>
       <div className="min-w-0">
-        <h2 id={id} className="t-card-title">
-          {title}
-        </h2>
-        {sub ? <p className="t-caption mt-0.5">{sub}</p> : null}
+        {sub && !(typeof sub === "string" && sub.length <= SHORT_SUB) ? (
+          // A long explanation hides behind an "i" next to the title; a short one (a date, a count) stays in view.
+          <TitleWithHint title={title} id={id} hint={sub} />
+        ) : (
+          <>
+            <h2 id={id} className="t-card-title">
+              {title}
+            </h2>
+            {sub ? <p className="t-caption mt-0.5">{sub}</p> : null}
+          </>
+        )}
       </div>
       {action ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div> : null}
     </header>

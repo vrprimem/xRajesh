@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DispatchList, MonthCartons } from "@/components/supplier/dispatch-list";
 import { PlanList } from "@/components/supplier/plan-list";
-import { ForecastTable, LinePlanCard, LinesEditor, TargetList } from "@/components/supplier/forecast-panel";
+import { ForecastTable, LinePlanCard, LinesEditor, SignalBoard } from "@/components/supplier/forecast-panel";
 import { ProduceList } from "@/components/supplier/produce-list";
 import { StockTable } from "@/components/supplier/stock-table";
 import { EditSupplier, SupplierLogins, type SupplierLogin } from "@/components/supplier/supplier-admin";
@@ -11,7 +11,11 @@ import { Card, PageTitle, SectionHead, buttonClass } from "@/components/ui";
 import { canManage, isOwner, requireUser } from "@/lib/auth";
 import { getAdmin } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { todayIST } from "@/lib/format";
+import { controlRoom, dispatchSignals, supplySignals, targetSignals } from "@/lib/signals";
+import { ITEM_KIND_LABEL, formatBoxes, type ItemKind, type ItemUnit } from "@/lib/supplies";
 import { SUPPLIER_ROLES } from "@/lib/types";
+import { loadItemStock } from "@/server/supplies-data";
 import { loadDispatches, loadForecast, loadPlans, loadProduce, loadProductPhotos, loadStock, loadSupplier, loadWarehouses } from "@/server/supplier-data";
 
 export const metadata: Metadata = { title: "Supplier" };
@@ -28,7 +32,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
   if (!supplier) notFound();
 
   const supabase = await createClient();
-  const [plans, stock, produce, dispatches, warehouses, logins, photos, forecast] = await Promise.all([
+  const [plans, stock, produce, dispatches, warehouses, logins, photos, forecast, supplies] = await Promise.all([
     loadPlans(id, false, 15),
     loadStock(id),
     loadProduce(id),
@@ -37,8 +41,17 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
     isOwner(user) ? supabase.from("profiles").select("id, name, role, active").eq("supplier_id", id).in("role", [...SUPPLIER_ROLES]).order("name") : Promise.resolve({ data: [] }),
     loadProductPhotos(id),
     loadForecast(id),
+    loadItemStock(id),
   ]);
   const base = `/suppliers/${id}`;
+  // The control room (the user, 2026-12-08: "My mix"): big numbers, filter chips, and one row per target, dispatch and
+  // low supply, each with its light.
+  const lowItems = supplies.items.filter((i) => i.active && i.low_level !== null && i.on_hand <= i.low_level);
+  const signals = [
+    ...dispatchSignals(dispatches, todayIST(), "en", (d) => `${base}/dispatches/${d}`, true),
+    ...supplySignals(supplies.items, "en", `${base}/godown`, (i) => formatBoxes(Math.max(0, i.on_hand), i.unit as ItemUnit, null)),
+  ];
+  const kinds = Object.fromEntries([...new Set(lowItems.map((i) => i.kind))].map((k) => [k, ITEM_KIND_LABEL[k as ItemKind] ?? k]));
   // Sign-in emails live in the login system, which only the server key can read; owner only.
   const loginRows = (logins.data ?? []) as Omit<SupplierLogin, "email">[];
   const emails = new Map<string, string | null>();
@@ -91,6 +104,18 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
         }
       />
 
+      <SignalBoard
+        forecast={forecast}
+        extra={signals}
+        photos={photos}
+        canAnswer={false}
+        lang="en"
+        label="Control room"
+        empty="Nothing in this filter."
+        searchLabel="Search a product, dispatch or supply"
+        {...controlRoom([...(forecast ? targetSignals(forecast, "en") : []), ...signals], forecast?.lines ?? [], kinds)}
+      />
+
       <Card className="g-pad">
         <SectionHead
           title="Send plans"
@@ -106,10 +131,6 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
 
       {forecast ? (
         <>
-          <Card className="g-pad">
-            <SectionHead title="What to make" sub={`What ${supplier.name} has been asked to make, by when, and the answer. Raised when stock goes under the minimum.`} />
-            <TargetList forecast={forecast} canAnswer={false} photos={photos} />
-          </Card>
           <LinePlanCard forecast={forecast} photos={photos} />
           <LinesEditor supplierId={id} lines={forecast.lines} />
           <ForecastTable forecast={forecast} canEdit warehouse={warehouse} />

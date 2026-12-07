@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { DayBookView } from "@/components/supplier/day-book";
 import { buttonClass } from "@/components/ui";
 import { canManage, requireUser } from "@/lib/auth";
-import { bookRange, bookShow } from "@/lib/day-book";
+import { bookPick, bookRange, bookShow } from "@/lib/day-book";
 import { todayIST } from "@/lib/format";
 import { loadDayBook } from "@/server/day-book-data";
 import { loadSupplier } from "@/server/supplier-data";
@@ -31,7 +31,7 @@ export default async function SupplierDayBookAdminPage({ params, searchParams }:
           Back to {supplier.name}
         </Link>
       </div>
-      <DayBookView data={data} range={range} show={bookShow(sp.show)} today={today} base={`/suppliers/${id}/daybook`} dispatchHref={(d) => `/suppliers/${id}/dispatches/${d}`} title={`${supplier.name}: day book`} />
+      <DayBookView data={data} range={range} show={bookShow(sp.show)} pick={bookPick(sp)} today={today} base={`/suppliers/${id}/daybook`} dispatchHref={(d) => `/suppliers/${id}/dispatches/${d}`} title={`${supplier.name}: day book`} />
     </>
   );
 }

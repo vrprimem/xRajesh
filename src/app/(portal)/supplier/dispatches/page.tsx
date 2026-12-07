@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DispatchList, MonthCartons } from "@/components/supplier/dispatch-list";
 import { PageTitle, buttonClass } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { latestDispatch } from "@/lib/supplier";
 import { loadDispatches, loadProductPhotos } from "@/server/supplier-data";
 
 export const metadata: Metadata = { title: "Dispatches" };
@@ -10,7 +11,10 @@ export const metadata: Metadata = { title: "Dispatches" };
 export default async function SupplierDispatchesPage() {
   const user = await requirePortalUser();
   const owner = user.role === "supplier_owner";
-  const [dispatches, photos] = await Promise.all([loadDispatches(user.supplierId), loadProductPhotos(user.supplierId)]);
+  const [all, photos] = await Promise.all([loadDispatches(user.supplierId), loadProductPhotos(user.supplierId)]);
+  // The warehouse person sees only the newest dispatch made; the owner sees them all.
+  const latest = owner ? null : latestDispatch(all);
+  const dispatches = owner ? all : latest ? [latest] : [];
   return (
     <div className="flex flex-col gap-4">
       <PageTitle
@@ -24,7 +28,7 @@ export default async function SupplierDispatchesPage() {
           ) : undefined
         }
       />
-      <MonthCartons dispatches={dispatches} />
+      {owner ? <MonthCartons dispatches={dispatches} /> : null}
       <DispatchList dispatches={dispatches} base="/supplier/dispatches" who={owner ? "owner" : "scanner"} photos={photos} emptyBody={owner ? "Create a dispatch plan: its labels are made at once, one per carton." : "The owner has not planned a dispatch yet."} />
     </div>
   );

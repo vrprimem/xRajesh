@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { BackIcon, BoxIcon, CameraIcon, CheckIcon, ListIcon, TruckIcon } from "@/components/icons";
+import { SignalList } from "@/components/supplier/signal-list";
 import { Chip } from "@/components/ui";
 import { formatNumber } from "@/lib/format";
 import {
@@ -259,6 +260,7 @@ export function Godown({
   onPhoto,
   onProductPhoto,
   addLinks,
+  scanHref,
   defaultLang,
 }: {
   items: GodownItem[];
@@ -271,6 +273,8 @@ export function Godown({
   onPhoto?: (itemId: string, photo: File) => Promise<boolean>;
   onProductPhoto?: (productId: string, photo: File) => Promise<boolean>;
   addLinks?: { material: string; product: string };
+  /** The fourth big button, Load / Scan: where the dispatches to load are. */
+  scanHref?: string;
   defaultLang?: Lang;
 }) {
   const [lang, setLang] = useState<Lang>(defaultLang ?? (view === "vrprime" ? "en" : "hi"));
@@ -389,11 +393,17 @@ export function Godown({
     }
   };
 
-  const BUTTONS: { kind: FlowKind; label: string; hint: string; icon: ReactNode; stage: string }[] = [
-    { kind: "in", label: t("goodsIn"), hint: t("goodsInHint"), icon: <TruckIcon className="h-8 w-8" />, stage: "stage-done" },
-    { kind: "made", label: t("madeToday"), hint: t("madeHint"), icon: <BoxIcon className="h-8 w-8" />, stage: "stage-way" },
-    { kind: "count", label: t("count"), hint: t("countHint"), icon: <ListIcon className="h-8 w-8" />, stage: "stage-load" },
+  const BUTTONS: { kind: FlowKind; label: string; hint: string; icon: ReactNode }[] = [
+    { kind: "in", label: t("goodsIn"), hint: t("goodsInHint"), icon: <TruckIcon className="h-7 w-7" /> },
+    { kind: "made", label: t("madeToday"), hint: t("madeHint"), icon: <BoxIcon className="h-7 w-7" /> },
+    { kind: "count", label: t("count"), hint: t("countHint"), icon: <ListIcon className="h-7 w-7" /> },
   ];
+  // The big buttons: outlined, white on matte black, the same size, two to a row (the user, 2026-12-08: "My mix").
+  const bigButton = "flex min-h-[108px] flex-col items-center justify-center gap-1 rounded-[16px] border border-line bg-surface px-2 py-3 text-center text-ink focus-ring active:scale-[0.97] active:bg-panel2";
+  // What is running low, one row each with its light: red when finished, orange when low; green when nothing is.
+  const lowRows = low.length
+    ? low.map((i) => ({ key: i.id, light: levelOf(i) === "out" ? ("bad" as const) : ("warn" as const), title: nameOf(i), sub: levelOf(i) === "out" ? t("out") : t("low"), value: itemQty(i, Math.max(0, i.onHand), lang), valueSub: t("left") }))
+    : [{ key: "ok", light: "ok" as const, title: t("allOk") }];
   const current = flow ? BUTTONS.find((b) => b.kind === flow.kind) : undefined;
 
   return (
@@ -402,7 +412,7 @@ export function Godown({
         <input ref={photoInput} type="file" accept="image/*" tabIndex={-1} aria-hidden className="sr-only" onChange={(e) => e.target.files?.[0] && void savePhoto(e.target.files[0])} />
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[28px] font-extrabold">{t("title")}</h1>
+        <h1 className="t-h1">{t("title")}</h1>
         <div role="group" aria-label="Language" className="flex gap-1 rounded-full border border-frame p-1">
           {LANGS.map((l) => (
             <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)} className={`rounded-full px-3 py-1.5 text-[15px] font-bold focus-ring ${lang === l ? "bg-accent text-accent-ink" : "text-muted"}`}>
@@ -415,22 +425,28 @@ export function Godown({
       {view === "vrprime" ? (
         <p className="t-caption -mt-3">{t("readOnly")}</p>
       ) : (
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           {BUTTONS.map((b) => (
-            <button
-              key={b.kind}
-              type="button"
-              onClick={() => start(b.kind)}
-              className={`${b.stage} flex min-h-[116px] flex-col items-center justify-center gap-1 rounded-[16px] px-1.5 py-3 text-center focus-ring active:scale-[0.97]`}
-              style={{ background: "var(--stage-bg)", color: "var(--stage-ink)" }}
-            >
+            <button key={b.kind} type="button" onClick={() => start(b.kind)} className={bigButton}>
               {b.icon}
-              <span className="text-[18px] font-extrabold leading-tight">{b.label}</span>
-              <span className="text-[13px] font-semibold leading-tight opacity-90">{b.hint}</span>
+              <span className="text-[17px] font-medium leading-tight">{b.label}</span>
+              <span className="text-[12.5px] leading-tight text-muted">{b.hint}</span>
             </button>
           ))}
+          {scanHref ? (
+            <Link href={scanHref} className={bigButton}>
+              <CheckIcon className="h-7 w-7" />
+              <span className="text-[17px] font-medium leading-tight">{t("loadScan")}</span>
+              <span className="text-[12.5px] leading-tight text-muted">{t("loadHint")}</span>
+            </Link>
+          ) : null}
         </div>
       )}
+
+      <div className="flex flex-col gap-2">
+        <h2 className="t-card-title">{t("lowTitle")}</h2>
+        <SignalList rows={lowRows} label={t("lowTitle")} />
+      </div>
 
       {view !== "staff" && products.length ? (
         <section className="sp-card g-pad flex flex-col gap-3">
@@ -596,7 +612,7 @@ export function Godown({
               <BackIcon className="h-5 w-5" />
               {t("back")}
             </button>
-            <span className={`${current.stage} flex items-center gap-2 text-[20px] font-extrabold`} style={{ color: "var(--stage-text)" }}>
+            <span className="flex items-center gap-2 text-[20px] font-extrabold">
               {current.icon}
               {current.label}
             </span>

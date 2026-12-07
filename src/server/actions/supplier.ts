@@ -9,7 +9,7 @@ import { MAX_PRODUCT_ROWS, PRODUCT_CATEGORIES, isCartonBarcode, type ProductInpu
 import { SUPPLIER_ROLES, type ActionResult } from "@/lib/types";
 import { fieldErrors } from "@/lib/validation";
 import { NOT_SIGNED_IN } from "@/server/action-helpers";
-import { NOT_ALLOWED, UUID, actor, failed, idOf as id, refresh, supplierFor } from "@/server/supplier-actor";
+import { NOT_ALLOWED, UUID, actor, failed, idOf as id, refresh, supplierFor, type Actor } from "@/server/supplier-actor";
 import { supplierDb } from "@/server/supplier-data";
 
 // The supplier portal's actions. Two kinds of people call them: a supplier login (its own supplier only) and VRPRIME's
@@ -226,10 +226,21 @@ export async function setThreshold(productId: unknown, min: unknown): Promise<Ac
 }
 
 /** Adds a production line (lineId null) or changes one: its name and the pieces it makes in a day. */
+/**
+ * Who may set production lines: VRPRIME owner and admin, and the supplier's own owner for his own (the user, 2026-12-08:
+ * "Give Rajesh of this production lines option same given to me"). The database checks the same.
+ */
+async function lineEditor(): Promise<{ who: Actor } | { denied: ActionResult<never> }> {
+  const who = await actor();
+  if (!who) return { denied: NOT_SIGNED_IN };
+  if (who.scanner) return { denied: NOT_ALLOWED };
+  return { who };
+}
+
 export async function saveLine(supplierId: unknown, lineId: unknown, name: unknown, dailyUnits: unknown): Promise<ActionResult> {
-  const denied = await staff();
-  if (denied) return denied;
-  const supplier = id(supplierId);
+  const editor = await lineEditor();
+  if ("denied" in editor) return editor.denied;
+  const supplier = supplierFor(editor.who, supplierId);
   const line = lineId === null ? null : id(lineId);
   if (!supplier || (lineId !== null && !line)) return NOT_ALLOWED;
   const parsed = z.object({ name: z.string().trim().min(1).max(80), daily: z.number().int().min(1).max(1000000) }).safeParse({ name, daily: dailyUnits });
@@ -243,8 +254,8 @@ export async function saveLine(supplierId: unknown, lineId: unknown, name: unkno
 
 /** Removes a production line; its products are left without one. */
 export async function deleteLine(lineId: unknown): Promise<ActionResult> {
-  const denied = await staff();
-  if (denied) return denied;
+  const editor = await lineEditor();
+  if ("denied" in editor) return editor.denied;
   const line = id(lineId);
   if (!line) return NOT_ALLOWED;
   const db = await supplierDb();
@@ -256,8 +267,8 @@ export async function deleteLine(lineId: unknown): Promise<ActionResult> {
 
 /** Puts a product on one of its supplier's lines, or on none (null). */
 export async function setProductLine(productId: unknown, lineId: unknown): Promise<ActionResult> {
-  const denied = await staff();
-  if (denied) return denied;
+  const editor = await lineEditor();
+  if ("denied" in editor) return editor.denied;
   const product = id(productId);
   const line = lineId === null ? null : id(lineId);
   if (!product || (lineId !== null && !line)) return NOT_ALLOWED;

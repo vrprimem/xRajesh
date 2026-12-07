@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FormButtons } from "@/components/supplier/entry-kit";
 import { useToast } from "@/components/toast";
 import { Card, Chip, EmptyState, Field, SectionHead, buttonClass } from "@/components/ui";
-import { formatDate, formatNumber } from "@/lib/format";
+import { addDays, todayIST } from "@/lib/format";
+import { StockChanges } from "@/components/supplier/stock-changes";
 import { familyColours, pictureFor } from "@/lib/godown-pictures";
-import { formatBoxes, formatQty, isLow, ITEM_KIND_LABEL, ITEM_KINDS, ITEM_UNITS, MOVE_REASON_LABEL, readNumber, removeSupplyText, staffItemName, UNIT_LABEL, UNIT_SHORT, type ItemKind, type ItemMove, type ItemStock, type ItemUnit } from "@/lib/supplies";
+import { formatBoxes, formatQty, isLow, ITEM_KIND_LABEL, ITEM_KINDS, ITEM_UNITS, readNumber, removeSupplyText, staffItemName, UNIT_LABEL, UNIT_SHORT, type ItemKind, type ItemMove, type ItemStock, type ItemUnit } from "@/lib/supplies";
 import { uploadSupplierPhoto } from "@/lib/supplier-photo-upload";
 import { countItem, removeItem, saveItem, setItemPhoto } from "@/server/actions/supplies";
 
@@ -34,10 +35,17 @@ const formOf = (i: ItemStock): Form => ({
   simpleMr: i.simple_name_mr ?? "",
 });
 
-/** The simple names a supply has, English first: "100ml Bottle · 100ml बोतल · 100ml बाटली". */
-const simpleNames = (i: ItemStock) => [i.simple_name, i.simple_name_hi, i.simple_name_mr].filter(Boolean).join(" · ");
+/** The stock list's quick filters. */
+type View = "all" | "most" | "unused" | "low" | ItemKind;
+const chip = (on: boolean) => `flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13.5px] font-medium focus-ring ${on ? "border-ink bg-ink text-canvas" : "border-frame bg-surface text-ink"}`;
 
-const lastsText = (days: number | null) => (days === null ? "not used lately" : days < 1 ? "lasts under a day" : `lasts ${formatNumber(Math.floor(days))} ${Math.floor(days) === 1 ? "day" : "days"}`);
+/** How much of each supply production used over the last 7 days (today included). */
+export function usedLastWeek(moves: ItemMove[], today: string): Record<string, number> {
+  const from = addDays(today, -6);
+  const used: Record<string, number> = {};
+  for (const m of moves) if (m.reason === "production" && m.qty < 0 && m.moved_on >= from && m.moved_on <= today) used[m.item_id] = (used[m.item_id] ?? 0) - m.qty;
+  return used;
+}
 
 /**
  * The supplier's supplies (bottles, triggers, caps, chemicals, labels, cartons, packing) and their stock: goods in at
@@ -109,9 +117,28 @@ export function SuppliesPanel({
   const [counted, setCounted] = useState("");
   const [countError, setCountError] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-  const low = items.filter((i) => i.active && isLow(i));
-  const shown = items.filter((i) => showAll || i.active);
+  const [view, setView] = useState<View>("all");
+  const used = useMemo(() => usedLastWeek(moves, todayIST()), [moves]);
+  const live = items.filter((i) => showAll || i.active);
+  const low = live.filter(isLow);
+  const kinds = ITEM_KINDS.filter((k) => live.some((i) => i.kind === k));
+  const shown =
+    view === "most"
+      ? live.filter((i) => used[i.id]).sort((a, b) => used[b.id] - used[a.id])
+      : view === "unused"
+        ? live.filter((i) => !used[i.id])
+        : view === "low"
+          ? low
+          : view === "all"
+            ? live
+            : live.filter((i) => i.kind === view);
+  const views: { key: View; label: string }[] = [
+    { key: "all", label: "All" },
+    { key: "most", label: "Most used · 7 days" },
+    { key: "unused", label: "Not used · 7 days" },
+    { key: "low", label: `Low${low.length ? ` (${low.length})` : ""}` },
+    ...kinds.map((k) => ({ key: k as View, label: ITEM_KIND_LABEL[k] })),
+  ];
 
   const submit = () => {
     if (!form) return;
@@ -249,13 +276,6 @@ export function SuppliesPanel({
 
       {form && !form.id ? formCard(form) : null}
 
-      {low.length ? (
-        <div className="tone-row tone-bad">
-          <p className="tone-row-title w-full">Running low</p>
-          <p className="w-full text-[15px]">{low.map((i) => `${nameOf(i)} (${formatBoxes(i.on_hand, i.unit, i.box_qty)})`).join(", ")}</p>
-        </div>
-      ) : null}
-
       {items.length === 0 ? (
         <EmptyState title="No supplies yet" body={canEdit ? "Add what you buy to make your products: bottles, triggers, caps, chemicals, labels and cartons." : "The owner has not added any supplies yet."} />
       ) : (
@@ -271,6 +291,14 @@ export function SuppliesPanel({
               ) : undefined
             }
           />
+          <div className="mb-1 flex flex-wrap gap-2" role="group" aria-label="Filter supplies">
+            {views.map((v) => (
+              <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)} className={chip(view === v.key)}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+          {shown.length === 0 ? <p className="t-caption py-4">Nothing here.</p> : null}
           <ul className="divide-y divide-line-soft">
             {shown.map((i) => (
               <li key={i.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 ${i.active ? "" : "opacity-60"}`}>
@@ -283,17 +311,11 @@ export function SuppliesPanel({
                     {isLow(i) ? <Chip tone="bad">Low</Chip> : null}
                     {i.active ? null : <span className="font-normal text-muted">not in use</span>}
                   </p>
-                  {!staff && simpleNames(i) ? <p className="text-[14px]">Godown: {simpleNames(i)}</p> : null}
-                  <p className="t-caption">
-                    {ITEM_KIND_LABEL[i.kind]}
-                    {i.box_qty ? ` · 1 box = ${formatQty(i.box_qty, i.unit)}` : ""}
-                    {i.low_level !== null ? ` · low at ${formatQty(i.low_level, i.unit)}` : ""}
-                  </p>
+                  {view === "most" ? <p className="t-caption tabular-nums">used {formatQty(used[i.id], i.unit)} this week{daysLeft[i.id] != null ? ` · lasts ${Math.max(0, Math.floor(daysLeft[i.id] as number))} days` : ""}</p> : null}
                 </div>
                 <div className="text-right">
-                  <p className="text-[18px] font-bold tabular-nums">{formatBoxes(i.on_hand, i.unit, i.box_qty)}</p>
+                  <p className="text-[17px] font-semibold tabular-nums">{formatBoxes(i.on_hand, i.unit, i.box_qty)}</p>
                   {i.box_qty && i.on_hand >= i.box_qty ? <p className="t-caption tabular-nums">{formatQty(i.on_hand, i.unit)} in all</p> : null}
-                  <p className="t-caption">{lastsText(daysLeft[i.id] ?? null)}</p>
                 </div>
                 {(canCount || canEdit) && counting !== i.id && form?.id !== i.id ? (
                   <div className="flex w-full flex-wrap justify-end gap-2 min-[700px]:w-auto">
@@ -362,31 +384,7 @@ export function SuppliesPanel({
         </Card>
       )}
 
-      {moves.length ? (
-        <Card className="g-pad">
-          <SectionHead title="Stock changes" sub="The last 30 days, newest first." />
-          <ul className="divide-y divide-line-soft">
-            {moves.slice(0, 200).map((m) => {
-              const it = byId.get(m.item_id);
-              return (
-                <li key={m.id} className="flex items-center justify-between gap-4 py-2.5">
-                  <div className="min-w-0">
-                    <p className="font-semibold">{it ? nameOf(it) : "Supply"}</p>
-                    <p className="t-caption">
-                      {formatDate(m.moved_on)} · {MOVE_REASON_LABEL[m.reason]}
-                      {m.note ? ` · ${m.note}` : ""}
-                    </p>
-                  </div>
-                  <p className={`shrink-0 text-right font-bold tabular-nums ${m.qty < 0 ? "text-bad" : "text-ok"}`}>
-                    {m.qty > 0 ? "+" : "−"}
-                    {it ? formatQty(Math.abs(m.qty), it.unit) : formatNumber(Math.abs(m.qty))}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      ) : null}
+      {moves.length ? <StockChanges moves={moves} items={items} today={todayIST()} nameOf={nameOf} /> : null}
     </div>
   );
 }
