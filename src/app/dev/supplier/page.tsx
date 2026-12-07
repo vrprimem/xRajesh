@@ -13,7 +13,9 @@ import { MoneyPanel } from "@/components/supplier/money-panel";
 import { OutputChart } from "@/components/supplier/output-chart";
 import { PlanForm } from "@/components/supplier/plan-form";
 import { PlanList } from "@/components/supplier/plan-list";
+import { ForecastTable, LinePlanCard, LinesEditor, TargetList } from "@/components/supplier/forecast-panel";
 import { ProduceList } from "@/components/supplier/produce-list";
+import { forecastSample } from "./forecast-sample";
 import { ProductionForm, ProductionLog, ReadyStockTable, RecipeEditor } from "@/components/supplier/production-panel";
 import { ProductsPanel } from "@/components/supplier/products-panel";
 import { Scanner } from "@/components/supplier/scanner";
@@ -88,7 +90,7 @@ const PLANS: PlanRow[] = [
   ] },
 ];
 
-const VIEWS = ["home", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "sentdispatch", "scan", "labels", "products", "vrprime", "plan", "reset", "signin"] as const;
+const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "sentdispatch", "scan", "labels", "products", "vrprime", "plan", "reset", "signin"] as const;
 
 const PREVIEW_HREF: Record<string, string> = {
   "/supplier": "/dev/supplier",
@@ -167,13 +169,37 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
             <SectionHead title="What VRPRIME wants next" sub="Make these, tell VRPRIME how far you are, and make the dispatch when ready." />
             <PlanList plans={PLANS} who="owner" dispatchBase="/dev/supplier" photos={PHOTOS} />
           </Card>
-          <Card className="g-pad">
-            <SectionHead title="Produce now" sub="Products under their minimum at VRPRIME, counting what is already on the way." />
-            <ProduceList rows={PRODUCE} canAnswer photos={PHOTOS} />
-          </Card>
+          {sp.old === "1" ? (
+            <Card className="g-pad">
+              <SectionHead title="Produce now" sub="Products under their minimum at VRPRIME, counting what is already on the way." />
+              <ProduceList rows={PRODUCE} canAnswer photos={PHOTOS} />
+            </Card>
+          ) : (
+            <>
+              <Card className="g-pad">
+                <SectionHead title="Kya banana hai" sub="VRPRIME mein jo product minimum se neeche hai: kitna banana hai, kab tak bhejna hai, aur VRPRIME mein kitne din ka stock bacha hai." />
+                <TargetList forecast={forecastSample(todayIST())} canAnswer />
+              </Card>
+              <LinePlanCard forecast={forecastSample(todayIST())} />
+            </>
+          )}
           <MonthCartons dispatches={DISPATCHES} />
           <DispatchList dispatches={DISPATCHES} base="/dev/supplier" who={who} photos={PHOTOS} warehouse="Bhiwandi" emptyBody="" />
-          <StockTable rows={STOCK} canSetMin={false} />
+          {sp.old === "1" ? <StockTable rows={STOCK} canSetMin={false} /> : <ForecastTable forecast={forecastSample(todayIST())} canEdit={false} />}
+        </div>
+      ) : null}
+
+      {view === "targets" ? (
+        // VRPRIME's side of the dashboard, on Rajesh's supplier page: the same targets, plus the lines and minimums to set.
+        <div className="flex flex-col gap-4">
+          <PageTitle title="Rajesh Industries" sub="Sends to Bhiwandi" />
+          <Card className="g-pad">
+            <SectionHead title="What to make" sub="What Rajesh Industries has been asked to make, by when, and the answer. Raised when stock goes under the minimum." />
+            <TargetList forecast={forecastSample(todayIST())} canAnswer={false} />
+          </Card>
+          <LinePlanCard forecast={forecastSample(todayIST())} />
+          <LinesEditor supplierId="00000000-0000-4000-8000-000000000001" lines={forecastSample(todayIST()).lines} />
+          <ForecastTable forecast={forecastSample(todayIST())} canEdit warehouse="Bhiwandi" />
         </div>
       ) : null}
 

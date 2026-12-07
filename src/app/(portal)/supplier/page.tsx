@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DispatchStatusChip } from "@/components/supplier/dispatch-panel";
 import { MonthCartons } from "@/components/supplier/dispatch-list";
 import { PlanList } from "@/components/supplier/plan-list";
+import { ForecastTable, LinePlanCard, TargetList } from "@/components/supplier/forecast-panel";
 import { ProduceList } from "@/components/supplier/produce-list";
 import { StockTable } from "@/components/supplier/stock-table";
 import { StatTile } from "@/components/supplier/entry-kit";
@@ -11,7 +12,7 @@ import { requirePortalUser } from "@/lib/auth";
 import { addDays, formatDate, formatNumber, noun, todayIST } from "@/lib/format";
 import { dispatchCounts } from "@/lib/supplier";
 import { isLow, staffItemName } from "@/lib/supplies";
-import { loadDispatches, loadPlans, loadProduce, loadProductPhotos, loadStock } from "@/server/supplier-data";
+import { loadDispatches, loadForecast, loadPlans, loadProduce, loadProductPhotos, loadStock } from "@/server/supplier-data";
 import { loadItemStock, loadProduction } from "@/server/supplies-data";
 import { ownerPage } from "@/server/staff-pages";
 
@@ -26,7 +27,7 @@ export default async function SupplierHome() {
   ownerPage(user);
   const owner = user.role === "supplier_owner";
   const today = todayIST();
-  const [plans, produce, dispatches, stock, photos, made, supplies] = await Promise.all([
+  const [plans, produce, dispatches, stock, photos, made, supplies, forecast] = await Promise.all([
     loadPlans(user.supplierId, true),
     owner ? loadProduce(user.supplierId) : [],
     loadDispatches(user.supplierId),
@@ -34,6 +35,7 @@ export default async function SupplierHome() {
     loadProductPhotos(user.supplierId),
     loadProduction(user.supplierId, addDays(today, -6)),
     loadItemStock(user.supplierId),
+    owner ? loadForecast(user.supplierId) : null,
   ]);
   const madeToday = made.filter((e) => e.made_on === today).reduce((sum, e) => sum + e.units, 0);
   const madeWeek = made.reduce((sum, e) => sum + e.units, 0);
@@ -70,7 +72,15 @@ export default async function SupplierHome() {
         {plans.length ? <PlanList plans={plans} who={owner ? "owner" : "scanner"} dispatchBase="/supplier/dispatches" photos={photos} /> : <p className="t-caption">No send plan from VRPRIME right now. You are told here, and by a notification, as soon as there is one.</p>}
       </Card>
 
-      {owner ? (
+      {owner && forecast ? (
+        <>
+          <Card className="g-pad">
+            <SectionHead title="Kya banana hai" sub="VRPRIME mein jo product minimum se neeche hai: kitna banana hai, kab tak bhejna hai, aur VRPRIME mein kitne din ka stock bacha hai." />
+            <TargetList forecast={forecast} canAnswer photos={photos} />
+          </Card>
+          <LinePlanCard forecast={forecast} />
+        </>
+      ) : owner ? (
         <Card className="g-pad">
           <SectionHead title="Produce now" sub="Products under their minimum at VRPRIME, counting what is already on the way." />
           {produce.length ? <ProduceList rows={produce} canAnswer photos={photos} /> : <p className="t-caption">Nothing is below its minimum. You are told here, and by a notification, as soon as something is.</p>}
@@ -124,7 +134,7 @@ export default async function SupplierHome() {
       </Card>
 
       <MonthCartons dispatches={dispatches} />
-      {owner ? <StockTable rows={stock} canSetMin={false} /> : null}
+      {owner && forecast ? <ForecastTable forecast={forecast} canEdit={false} /> : owner ? <StockTable rows={stock} canSetMin={false} /> : null}
     </div>
   );
 }

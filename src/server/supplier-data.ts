@@ -1,4 +1,6 @@
 import "server-only";
+import { parseForecast, type Forecast } from "@/lib/forecast";
+import { todayIST } from "@/lib/format";
 import { PHOTO_FILE, photoSrc } from "@/lib/photos";
 import { logError } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
@@ -328,4 +330,18 @@ export async function loadProductPhotos(supplierId: string, { masterOnly = false
     if (src) photos[p.id] = src;
   }
   return photos;
+}
+
+/**
+ * Rajesh's dashboard numbers: every product's selling speed and days of stock at VRPRIME, the live targets and the
+ * lines. Null before the migration is in, or when it could not be read.
+ */
+export async function loadForecast(supplierId: string): Promise<Forecast | null> {
+  const db = await supplierDb();
+  const { data, error } = await db.rpc("supplier_forecast", { p_supplier: supplierId });
+  if (error) {
+    soft("forecast", error, null, null);
+    return null;
+  }
+  return parseForecast(data, todayIST());
 }

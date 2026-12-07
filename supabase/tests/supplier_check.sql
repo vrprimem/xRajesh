@@ -72,6 +72,11 @@ declare
   ckb public.supplier_cartons;
   db_b public.supplier_dispatches;
   i_b uuid;
+  fday date;
+  fc jsonb;
+  fcp jsonb;
+  ln_a uuid;
+  ln_b uuid;
 begin
   insert into public.warehouses (name, vrprime_id) values ('SP Check Main', 'spchk-1') returning id into w_main;
   insert into public.warehouses (name, vrprime_id) values ('SP Check Other', 'spchk-2') returning id into w_other;
@@ -500,7 +505,7 @@ begin
   n := private.supplier_produce_check();
   assert n = 0, 'it is not raised twice';
   select id into strict q from public.supplier_produce_requests where product_id = p_a and status = 'open';
-  assert (select suggested_units from public.supplier_produce_requests where id = q) = 200, 'the suggested quantity fills up to twice the minimum';
+  assert (select suggested_units from public.supplier_produce_requests where id = q) = 10000, 'a target is at least 10,000 units, in full cartons';
   assert (select count(*) from public.notifications where user_id = u_raj and kind = 'supplier_produce') = 1, 'the supplier owner is told once';
   assert (select count(*) from public.notifications where user_id in (u_scan, u_off, u_oth) and kind = 'supplier_produce') = 0,
     'nobody else is told: not the scanner, not a deactivated login, not another supplier';
@@ -544,6 +549,171 @@ begin
   update public.inventory_stock set pieces = 500 where code = 'SPCHK-1' and warehouse_id = w_main;
   perform private.supplier_produce_check();
   assert (select status from public.supplier_produce_requests where id = q) = 'cleared', 'stock back above the minimum clears the request';
+
+  -- Selling speed, days of stock and targets (since 2026-12-07).
+  -- Every stock save adds the day's drops; an arrival does not offset them. Only the supplier's products are kept.
+  fday := (now() at time zone 'Asia/Kolkata')::date;
+  delete from public.inventory_daily where code = 'SPCHK-1';
+  update public.inventory_stock set pieces = 470 where code = 'SPCHK-1' and warehouse_id = w_main;
+  update public.inventory_stock set pieces = 520 where code = 'SPCHK-1' and warehouse_id = w_main;
+  update public.inventory_stock set pieces = 500 where code = 'SPCHK-1' and warehouse_id = w_main;
+  assert (select sold from public.inventory_daily where code = 'SPCHK-1' and warehouse_id = w_main and day = fday) = 50,
+    'the drops of the day add up (30 + 20); the 50 that arrived in between do not offset them';
+  assert (select closing from public.inventory_daily where code = 'SPCHK-1' and warehouse_id = w_main and day = fday) = 500, 'the day keeps its last count';
+  update public.inventory_stock set pieces = 700 where code = 'SPCHK-X' and warehouse_id = w_main;
+  update public.inventory_stock set pieces = 8000 where code = 'SPCHK-1' and warehouse_id = w_other;
+  assert not exists (select 1 from public.inventory_daily where code = 'SPCHK-X'), 'a product no supplier makes is not recorded';
+  assert not exists (select 1 from public.inventory_daily where code = 'SPCHK-1' and warehouse_id = w_other), 'nor another warehouse than the supplier''s';
+
+  -- The speed: from 3 full recorded days on, over the last 14; today does not count.
+  insert into public.inventory_daily (code, warehouse_id, day, sold, closing) values
+    ('SPCHK-1', w_main, fday - 1, 100, 500), ('SPCHK-1', w_main, fday - 2, 80, 600), ('SPCHK-1', w_main, fday - 20, 9999, 9999);
+  assert (select per_day is null and days = 2 from private.supplier_sold_per_day('SPCHK-1', w_main)), 'two days: not known yet';
+  insert into public.inventory_daily (code, warehouse_id, day, sold, closing) values ('SPCHK-1', w_main, fday - 3, 120, 700);
+  assert (select per_day = 100 and days = 3 from private.supplier_sold_per_day('SPCHK-1', w_main)), 'three days: 300 / 3 = 100 a day; today and older than 14 days left out';
+
+  -- The plan for one product.
+  assert (select days_left = 5 and runs_out_on = fday + 5 and below_min_on = fday + 3 and target is null and urgency = 'soon'
+          from private.supplier_plan(500, 150, 20, 100)), '500 at 100 a day: 5 days, under 150 in 3 days, no target yet, soon';
+  assert (select days_left = 0.9 and runs_out_on = fday and below_min_on is null and target = 10000 and urgency = 'urgent'
+          from private.supplier_plan(90, 150, 20, 100)), 'under the minimum: a target of at least 10,000, to fulfil today, urgent';
+  assert (select target from private.supplier_plan(90, 9000, 20, 100)) = 17920, 'a big minimum asks more: up to twice the minimum, in full cartons of 20';
+  assert (select target from private.supplier_plan(90, 150, 24, 100)) = 10008, 'rounded up to full cartons';
+  assert (select days_left is null and runs_out_on is null and target = 10000 and urgency = 'unknown' from private.supplier_plan(90, 150, 20, null)),
+    'speed not known: no date, urgency unknown';
+  assert (select urgency from private.supplier_plan(0, 150, 20, null)) = 'urgent', 'nothing left is urgent';
+  assert (select urgency from private.supplier_plan(700, 150, 20, 100)) = 'soon' and (select urgency from private.supplier_plan(800, 150, 20, 100)) = 'planned'
+    and (select urgency from private.supplier_plan(300, 150, 20, 100)) = 'urgent', 'urgent up to 3 days, soon up to 7, then planned';
+
+  -- Rajesh's dashboard.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  fc := public.supplier_forecast(s_a);
+  reset role;
+  select e into fcp from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_a::text;
+  assert (fc->>'today')::date = fday and (fcp->>'stock')::int = 500 and (fcp->>'transit')::int = 0 and (fcp->>'min_units')::int = 150,
+    'the dashboard has the stock, on the way and minimum';
+  assert (fcp->>'sold_per_day')::numeric = 100 and (fcp->>'sold_days')::int = 3 and (fcp->>'days_left')::numeric = 5
+    and (fcp->>'runs_out_on')::date = fday + 5 and (fcp->>'below_min_on')::date = fday + 3 and fcp->>'urgency' = 'soon'
+    and fcp->'request' = 'null'::jsonb, 'and the selling speed, days left, dates and urgency';
+  assert not exists (select 1 from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_b::text), 'only this supplier''s products';
+  -- Goods on the way count: one carton of 20 back on the road.
+  update public.supplier_dispatches set status = 'closed' where id = d_a;
+  update public.supplier_cartons set inbound_status = null where id = c1.id;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  fc := public.supplier_forecast(s_a);
+  reset role;
+  select e into fcp from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_a::text;
+  assert (fcp->>'transit')::int = 20 and (fcp->>'days_left')::numeric = 5.2, 'what is on the way counts towards the days of stock';
+  update public.supplier_cartons set inbound_status = 'received' where id = c1.id;
+  update public.supplier_dispatches set status = 'received' where id = d_a;
+
+  -- Under the minimum: a target with its date and urgency, one notification each.
+  delete from public.notifications where user_id = u_raj and kind = 'supplier_produce';
+  update public.inventory_stock set pieces = 90 where code = 'SPCHK-1' and warehouse_id = w_main;
+  n := private.supplier_produce_check();
+  assert n = 1, 'the product is raised';
+  select id into strict q from public.supplier_produce_requests where product_id = p_a and status = 'open';
+  assert (select suggested_units = 10000 and make_by = fday and urgency = 'urgent' and days_left = 0.9 and sold_per_day = 100
+          from public.supplier_produce_requests where id = q), 'the target keeps its quantity, date to fulfil, urgency, days left and speed';
+  select title || ' | ' || body into t from public.notifications where user_id = u_raj and kind = 'supplier_produce' and title like '% banao: %';
+  assert t = (select name from public.supplier_products where id = p_a) || ' banao: 10,000 pcs, ' || to_char(fday, 'FMDD Mon')
+             || ' tak | Urgent. VRPRIME mein 1 din se kam ka stock bacha hai.', 'the notification says what, how much, by when and how urgent: ' || coalesce(t, 'none');
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  fc := public.supplier_forecast(s_a);
+  reset role;
+  select e into fcp from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_a::text;
+  assert fcp->'request'->>'id' = q::text and (fcp->'request'->>'target')::int = 10000 and (fcp->'request'->>'make_by')::date = fday
+    and fcp->'request'->>'status' = 'open', 'the dashboard shows the live target';
+  update public.inventory_stock set pieces = 500 where code = 'SPCHK-1' and warehouse_id = w_main;
+  perform private.supplier_produce_check();
+  assert (select status from public.supplier_produce_requests where id = q) = 'cleared', 'back above the minimum clears it';
+  delete from public.notifications where user_id = u_raj and kind = 'supplier_produce' and title like '% banao: %';
+
+  -- Lines: VRPRIME sets them and puts products on them.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  ln_a := public.supplier_line_save(s_a, null, '  Rat Balls ', 5000);
+  assert (select name = 'Rat Balls' and daily_units = 5000 and position = 1 from public.supplier_lines where id = ln_a), 'a line is added, its name trimmed';
+  assert public.supplier_line_save(s_a, ln_a, 'Rat Balls', 4500) = ln_a, 'a change returns the same line';
+  assert (select daily_units from public.supplier_lines where id = ln_a) = 4500, 'and changes it';
+  ln_b := public.supplier_line_save(s_b, null, 'rat balls', 1000);
+  assert ln_b <> ln_a, 'another supplier may use the same name';
+  blocked := false;
+  begin
+    perform public.supplier_line_save(s_a, null, 'RAT BALLS', 100);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'not the same name twice for one supplier';
+  blocked := false;
+  begin
+    perform public.supplier_line_save(s_a, null, 'Zero line', 0);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'pieces a day from 1';
+  blocked := false;
+  begin
+    perform public.supplier_line_save(s_b, ln_a, 'Moved', 10);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a line cannot be changed through another supplier';
+  perform public.supplier_product_set_line(p_a, ln_a);
+  assert (select line_id from public.supplier_products where id = p_a) = ln_a, 'a product is put on a line';
+  blocked := false;
+  begin
+    perform public.supplier_product_set_line(p_a, ln_b);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'not on another supplier''s line';
+  fc := public.supplier_forecast(s_a);
+  assert jsonb_array_length(fc->'lines') = 1 and fc->'lines'->0->>'name' = 'Rat Balls' and (fc->'lines'->0->>'daily_units')::int = 4500,
+    'VRPRIME sees the lines too';
+  select e into fcp from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_a::text;
+  assert fcp->>'line_id' = ln_a::text, 'with the product''s line';
+
+  -- Only VRPRIME sets lines; Rajesh and VRPRIME see the forecast; nobody else.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  blocked := false;
+  begin
+    perform public.supplier_line_save(s_a, ln_a, 'Rat Balls', 99999);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'the supplier cannot change a line';
+  blocked := false;
+  begin
+    perform public.supplier_product_set_line(p_a, null);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'nor move a product';
+  blocked := false;
+  begin
+    perform public.supplier_line_delete(ln_a);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'nor remove a line';
+  select count(*) into n from public.supplier_lines;
+  assert n = 1, 'the supplier reads its own lines only';
+  foreach t in array array[u_scan::text, u_oth::text, u_off::text] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', t, 'role', 'authenticated')::text, true);
+    blocked := false;
+    begin
+      perform public.supplier_forecast(s_a);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'the forecast is refused to the warehouse person, another supplier and a deactivated login';
+  end loop;
+  reset role;
+  assert not has_function_privilege('anon', 'public.supplier_forecast(uuid)', 'execute'), 'and to anyone signed out';
+  assert not has_function_privilege('authenticated', 'private.supplier_plan(integer, integer, integer, numeric)', 'execute'), 'the workings are not for signed-in users';
+
+  perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.supplier_line_delete(ln_a);
+  assert (select line_id from public.supplier_products where id = p_a) is null, 'removing a line leaves its products without one';
+  perform public.supplier_line_delete(ln_b);
+  reset role;
 
   -- Send plans: VRPRIME says what to send next; the supplier answers and turns it into a dispatch.
   perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);

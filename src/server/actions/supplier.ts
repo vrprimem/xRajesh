@@ -208,6 +208,49 @@ export async function setThreshold(productId: unknown, min: unknown): Promise<Ac
   return { ok: true, message: min === null ? "Minimum removed" : "Minimum saved" };
 }
 
+/** Adds a production line (lineId null) or changes one: its name and the pieces it makes in a day. */
+export async function saveLine(supplierId: unknown, lineId: unknown, name: unknown, dailyUnits: unknown): Promise<ActionResult> {
+  const denied = await staff();
+  if (denied) return denied;
+  const supplier = id(supplierId);
+  const line = lineId === null ? null : id(lineId);
+  if (!supplier || (lineId !== null && !line)) return NOT_ALLOWED;
+  const parsed = z.object({ name: z.string().trim().min(1).max(80), daily: z.number().int().min(1).max(1000000) }).safeParse({ name, daily: dailyUnits });
+  if (!parsed.success) return { ok: false, message: "A line needs a name and the pieces it makes in a day (a whole number from 1)." };
+  const db = await supplierDb();
+  const { error } = await db.rpc("supplier_line_save", { p_supplier: supplier, p_line: line, p_name: parsed.data.name, p_daily_units: parsed.data.daily });
+  if (error) return failed(error, "save the line");
+  refresh();
+  return { ok: true, message: line ? `${parsed.data.name} saved` : `${parsed.data.name} added` };
+}
+
+/** Removes a production line; its products are left without one. */
+export async function deleteLine(lineId: unknown): Promise<ActionResult> {
+  const denied = await staff();
+  if (denied) return denied;
+  const line = id(lineId);
+  if (!line) return NOT_ALLOWED;
+  const db = await supplierDb();
+  const { error } = await db.rpc("supplier_line_delete", { p_line: line });
+  if (error) return failed(error, "remove the line");
+  refresh();
+  return { ok: true, message: "Line removed" };
+}
+
+/** Puts a product on one of its supplier's lines, or on none (null). */
+export async function setProductLine(productId: unknown, lineId: unknown): Promise<ActionResult> {
+  const denied = await staff();
+  if (denied) return denied;
+  const product = id(productId);
+  const line = lineId === null ? null : id(lineId);
+  if (!product || (lineId !== null && !line)) return NOT_ALLOWED;
+  const db = await supplierDb();
+  const { error } = await db.rpc("supplier_product_set_line", { p_product: product, p_line: line });
+  if (error) return failed(error, "change the product's line");
+  refresh();
+  return { ok: true, message: line ? "Line saved" : "Line removed from the product" };
+}
+
 /** The "Sync now" button: reads the stock from the inventory software again. */
 export async function requestStockSync(): Promise<ActionResult> {
   const denied = await staff();
