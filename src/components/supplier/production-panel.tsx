@@ -256,6 +256,8 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
   const [editing, setEditing] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState("");
+  // A recipe copied from one product, to paste into others that use the same supplies (then changed and saved there).
+  const [copied, setCopied] = useState<{ from: string; lines: Line[] } | null>(null);
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const shown = products.filter((p) => p.active || recipes.some((r) => r.product_id === p.product_id));
   const choosable = items.filter((i) => i.active);
@@ -265,6 +267,17 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
     setError("");
     const current = recipes.filter((r) => r.product_id === productId).map((r) => ({ item_id: r.item_id, qty: String(r.qty), per: r.per }));
     setLines(current.length ? current : [{ item_id: choosable[0]?.id ?? "", qty: "1", per: "unit" }]);
+  };
+  const copy = (productId: string, name: string) => {
+    setCopied({ from: name, lines: recipes.filter((r) => r.product_id === productId).map((r) => ({ item_id: r.item_id, qty: String(r.qty), per: r.per })) });
+    toast.show(`Copied the recipe of ${name}. Tap Paste on another product.`, "ok");
+  };
+  /** Opens a product's recipe filled with the copied one, to check and save (nothing is saved until then). */
+  const paste = (productId: string) => {
+    if (!copied) return toast.show("First tap Copy on the product whose recipe is the same.", "bad");
+    setEditing(productId);
+    setError("");
+    setLines(copied.lines.filter((l) => itemById.get(l.item_id)?.active).map((l) => ({ ...l })));
   };
   const save = (productId: string) => {
     const parsed = lines.filter((l) => l.item_id).map((l) => ({ item_id: l.item_id, qty: readNumber(l.qty), per: l.per }));
@@ -281,6 +294,16 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
         title="Recipes"
         sub="What one piece uses (a bottle, a trigger, a sticker; a chemical mixed with water as the litres of liquid it holds) and what one box uses (the carton, tape)."
       />
+      {copied && canEdit ? (
+        <div className="tone-row tone-info mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[15px]">
+            Copied: <span className="font-semibold">{copied.from}</span>. Tap <span className="font-semibold">Paste</span> on a product that uses the same supplies, check it, then save.
+          </p>
+          <button type="button" onClick={() => setCopied(null)} className={buttonClass("row")}>
+            Done copying
+          </button>
+        </div>
+      ) : null}
       {!items.length ? (
         <p className="t-caption">Add your supplies first (bottles, triggers, chemicals, cartons) on the Supplies page; then say here what each product uses.</p>
       ) : (
@@ -306,9 +329,21 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
                     </p>
                   </div>
                   {canEdit && editing !== p.product_id ? (
-                    <button type="button" onClick={() => open(p.product_id)} className={buttonClass("row")}>
-                      {recipe.length ? "Edit" : "Add recipe"}
-                    </button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {copied?.from !== p.name ? (
+                        <button type="button" onClick={() => paste(p.product_id)} className={copied ? buttonClass("primary", "g-btn-row") : buttonClass("row")}>
+                          Paste
+                        </button>
+                      ) : null}
+                      {recipe.length ? (
+                        <button type="button" onClick={() => copy(p.product_id, p.name)} className={buttonClass("row")}>
+                          {copied?.from === p.name ? "Copied" : "Copy"}
+                        </button>
+                      ) : null}
+                      <button type="button" onClick={() => open(p.product_id)} className={buttonClass("row")}>
+                        {recipe.length ? "Edit" : "Add recipe"}
+                      </button>
+                    </div>
                   ) : null}
                 </div>
                 {editing === p.product_id ? (
