@@ -75,6 +75,8 @@ test("the live targets, most pressing first; a dispatched one is done", () => {
   const a = f.products[0];
   const same = { ...a, product_id: "x", name: "A", request: { ...a.request!, make_by: "2026-12-09" }, days_left: 1 } as ForecastProduct;
   assert.ok(byPressing(same, a) < 0, "the same date: fewer days left first");
+  const x = { ...a, product_id: "x", request: { ...a.request!, make_by: null }, days_left: null, urgency: "unknown" as const };
+  assert.ok(byPressing({ ...x, stock: 100, min_units: 5000 }, { ...x, stock: 4000, min_units: 5000 }) < 0, "no dates: the one furthest under its minimum first");
 });
 
 test("each line makes its targets one after another", () => {
@@ -87,6 +89,11 @@ test("each line makes its targets one after another", () => {
     ["rb2", "2026-12-11", 0, 2.4],
   ]);
   assert.equal(rat.free_on, "2026-12-12");
+  assert.deepEqual(rat.queue.map((q) => [q.start_on, q.today_pcs]), [["2026-12-07", 5000], ["2026-12-09", 0]], "today the line makes 5,000 of the first; the second starts on the 3rd day");
+  assert.equal(rat.total_pcs, 22000);
+  assert.equal(rat.work_days, 4.4);
+  const small = parseForecast({ ...ANSWER, lines: [{ id: "l1", name: "Rat Balls", daily_units: 15000, position: 1 }] }, TODAY);
+  assert.deepEqual(linePlans(small).plans[0].queue.map((q) => q.today_pcs), [10000, 5000], "a fast line finishes the first today and starts the next");
   assert.deepEqual(scratch.queue.map((q) => [q.product.product_id, q.ready_on, q.late_by]), [["sc", "2026-12-09", 0]], "2.5 days at 4,000 a day; no date, never late");
   assert.deepEqual(noLine.map((p) => p.product_id), ["nl"], "a target without a line is listed apart");
   const tight = parseForecast({ ...ANSWER, lines: [{ id: "l1", name: "Rat Balls", daily_units: 2000, position: 1 }] }, TODAY);

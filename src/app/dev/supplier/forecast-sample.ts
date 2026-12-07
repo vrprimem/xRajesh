@@ -33,3 +33,59 @@ export function forecastSample(today: string): Forecast {
     today,
   );
 }
+
+/**
+ * Like the live data on the first day (2026-12-07): every line at 2,000 a day, the selling speed not known yet, and many
+ * products under their minimum at once. Preview with /dev/supplier?fc=live.
+ */
+export function forecastLiveLike(today: string): Forecast {
+  const at = `${today}T09:10:00Z`;
+  // [name, line, per carton, in stock, minimum, target]
+  const rows: [string, string | null, number, number, number, number][] = [
+    ["Rat Killer Balls", "l1", 100, 2600, 6000, 10000],
+    ["Rat Balls", "l1", 100, 200, 8000, 15800],
+    ["New Scratch 250ml", "l2", 120, 920, 10000, 19080],
+    ["Old Scratch", "l2", 82, 1800, 3000, 10008],
+    ["Scratch 150", "l2", 119, 370, 7500, 14630],
+    ["Ant Repellent", "l3", 82, 400, 3000, 10008],
+    ["Blank Bottle Repellent", "l3", 100, 0, 2000, 10000],
+    ["Cockroach Repellent", "l3", 82, 1400, 3000, 10008],
+    ["HouseFly Repellent", "l3", 82, 2100, 3000, 10008],
+    ["New Rat Repellent", "l3", 82, 2600, 3000, 10008],
+    ["Old Bedbug", "l3", 82, 1900, 3000, 10008],
+    ["Old Lizard", "l3", 82, 2950, 3000, 10008],
+    ["Termite Repellent", "l3", 82, 1200, 3000, 10008],
+    ["New Tap", "l5", 40, 300, 4000, 10000],
+    ["Old Kitchen Cleaner", "l5", 40, 1500, 4000, 10000],
+    ["Rat 100ml", "l4", 160, 40, 12500, 24960],
+    ["Wall Stain Remover", "l4", 156, 1748, 10000, 18252],
+    ["New Kitchen Cleaner", "l5", 40, 2900, 4000, 10000],
+    ["Screen Cleaner 500ml", "l5", 60, 3100, 4000, 10020],
+    ["Glass Polish", null, 50, 100, 2000, 10000],
+  ];
+  return parseForecast(
+    {
+      today,
+      synced_at: `${today}T09:00:00Z`,
+      lines: [line("l1", "Rat Balls", 2000, 1), line("l2", "Scratch removers", 2000, 2), line("l3", "Repellents 250 ml", 2000, 3), line("l4", "100 ml bottles", 2000, 4), line("l5", "500 ml cleaners", 2000, 5)],
+      products: rows.map(([name, line_id, units_per_carton, stock, min_units, target], i) => ({
+        product_id: `live-${i + 1}`,
+        name,
+        line_id,
+        units_per_carton,
+        linked: true,
+        stock,
+        transit: 0,
+        min_units,
+        sold_per_day: null,
+        sold_days: 0,
+        days_left: null,
+        runs_out_on: null,
+        below_min_on: null,
+        urgency: stock <= 0 ? "urgent" : "unknown",
+        request: { id: `lt-${i + 1}`, status: "open", target, make_by: null, raised_at: at, responded_at: null },
+      })),
+    },
+    today,
+  );
+}

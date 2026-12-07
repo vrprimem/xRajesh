@@ -19,7 +19,8 @@ import { ownerPage } from "@/server/staff-pages";
 export const metadata: Metadata = { title: "Supplier portal" };
 
 /**
- * The supplier's one screen, most urgent first: what VRPRIME needs made, the next dispatch and how far its loading is,
+ * The supplier's one screen, most urgent first: today's work on each line (the user, 2026-12-07: "make it at the top
+ * whenever rajesh opens the site"), what VRPRIME needs made, the next dispatch and how far its loading is,
  * cartons sent this month, and stock at VRPRIME. The warehouse person sees the dispatch part only.
  */
 export default async function SupplierHome() {
@@ -48,6 +49,8 @@ export default async function SupplierHome() {
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title={owner ? "Today" : "Dispatches"} sub={owner ? (waiting ? `${waiting} ${waiting === 1 ? "thing needs" : "things need"} your answer` : "Nothing is waiting for an answer") : "Scan every carton as it is loaded"} />
+
+      {owner && forecast ? <LinePlanCard forecast={forecast} photos={photos} canAnswer /> : null}
 
       {supplies.installed ? (
         <Card className="g-pad">
@@ -78,7 +81,6 @@ export default async function SupplierHome() {
             <SectionHead title="Kya banana hai" sub="VRPRIME mein jo product minimum se neeche hai: kitna banana hai, kab tak bhejna hai, aur VRPRIME mein kitne din ka stock bacha hai." />
             <TargetList forecast={forecast} canAnswer photos={photos} />
           </Card>
-          <LinePlanCard forecast={forecast} />
         </>
       ) : owner ? (
         <Card className="g-pad">

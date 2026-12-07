@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { ConfirmButton } from "@/components/supplier/entry-kit";
 import { WithPhoto } from "@/components/supplier/product-photo";
 import { useToast } from "@/components/toast";
 import { Card, Chip, SectionHead, buttonClass } from "@/components/ui";
-import { TARGET_STATUS_LABEL, URGENCY_LABEL, URGENCY_TONE, comingUp, dayName, expectedTarget, daysText, linePlans, liveTargets, workText, type Forecast, type ForecastLine, type ForecastProduct, type QueueItem } from "@/lib/forecast";
+import { TARGET_STATUS_LABEL, URGENCY_LABEL, URGENCY_TONE, comingUp, dayName, expectedTarget, daysText, linePlans, liveTargets, workText, type Forecast, type ForecastLine, type ForecastProduct, type QueueItem, type Target, type Urgency } from "@/lib/forecast";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { deleteLine, respondProduce, saveLine, setProductLine, setThreshold } from "@/server/actions/supplier";
 
@@ -28,19 +28,105 @@ function sellsText(p: ForecastProduct): string {
   return `Roz lagbhag ${formatNumber(Math.round(p.sold_per_day))} pcs bikta hai`;
 }
 
-/** The live targets, most pressing first, each with what, how much, by when, how urgent and how the line copes. */
-export function TargetList({ forecast, canAnswer, photos = {} }: { forecast: Forecast; canAnswer: boolean; photos?: Record<string, string> }) {
+/** Rajesh's answer to a target (Accept karo / Ban raha hai / Bhej diya). */
+function useAnswer() {
   const router = useRouter();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
-  const targets = liveTargets(forecast);
-  const { plans } = linePlans(forecast);
-  const slot = new Map<string, { line: ForecastLine; item: QueueItem }>();
-  for (const p of plans) for (const item of p.queue) slot.set(item.product.product_id, { line: p.line, item });
   const answer = (id: string, status: string) =>
     startTransition(async () => {
       if (toast.result(await respondProduce(id, status))) router.refresh();
     });
+  return { pending, answer };
+}
+
+function AnswerButtons({ t, pending, answer }: { t: Target; pending: boolean; answer: (id: string, status: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {ANSWERS.map((a) => (
+        <button key={a.status} type="button" aria-pressed={t.status === a.status} disabled={pending || t.status === a.status} onClick={() => answer(t.id, a.status)} className={buttonClass(t.status === a.status ? "primary" : "row")}>
+          {a.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A product from Rajesh's work card, opened: its photo big, and everything about its target. Esc or a tap outside closes it. */
+function ProductSheet({ picked, photo, today, canAnswer, onClose }: { picked: Picked; photo?: string; today: string; canAnswer: boolean; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { pending, answer } = useAnswer();
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  const { p, line, item } = picked;
+  const t = p.request;
+  const cartons = Math.ceil(t.target / p.units_per_carton);
+  const fact = (label: string, value: ReactNode, sub?: ReactNode, bad = false) => (
+    <div>
+      <dt className="t-caption">{label}</dt>
+      <dd className={`text-[18px] font-bold tabular-nums ${bad ? "text-bad" : ""}`}>{value}</dd>
+      {sub ? <dd className="t-caption">{sub}</dd> : null}
+    </div>
+  );
+  return (
+    <dialog
+      ref={ref}
+      aria-label={p.name}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+      className="m-auto max-h-[92vh] w-[min(560px,calc(100vw-24px))] overflow-y-auto rounded-[18px] border border-line-soft bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60"
+    >
+      <div className="flex flex-col gap-4 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-[20px] font-bold leading-tight">{p.name}</h2>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip tone={URGENCY_TONE[p.urgency ?? "unknown"]}>{URGENCY_LABEL[p.urgency ?? "unknown"]}</Chip>
+              <Chip tone={t.status === "open" ? "neutral" : "ok"}>{TARGET_STATUS_LABEL[t.status]}</Chip>
+            </div>
+          </div>
+          <button type="button" onClick={() => ref.current?.close()} className={buttonClass("row")}>
+            Band karo
+          </button>
+        </div>
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- served by the portal at a fixed address, kept by the browser
+          <img src={photo} alt={`Photo of ${p.name}`} className="max-h-[320px] w-full rounded-[14px] border border-line-soft bg-white object-contain" />
+        ) : (
+          <div className="grid h-36 place-items-center rounded-[14px] border border-dashed border-line text-[14px] text-muted">Is product ki photo abhi nahi hai</div>
+        )}
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+          {fact("Target", `${formatNumber(t.target)} pcs`, `${formatNumber(cartons)} carton, ${formatNumber(p.units_per_carton)} pcs ka ek`)}
+          {fact("VRPRIME bhejna hai", t.make_by ? `${dayName(t.make_by, today)} tak` : "Jitna jaldi ho sake", t.make_by ? "us din VRPRIME ka stock khatam hoga" : "bikne ki speed abhi pata nahi", !!t.make_by && t.make_by <= today)}
+          {fact("VRPRIME mein stock", `${formatNumber(p.stock + p.transit)} pcs`, `${formatNumber(p.stock)} stock mein + ${formatNumber(p.transit)} raste mein${p.min_units !== null ? `, minimum ${formatNumber(p.min_units)}` : ""}`)}
+          {fact("Kitne din chalega", daysText(p.days_left) ?? "Pata nahi", sellsText(p), p.urgency === "urgent")}
+        </dl>
+        {line && item ? (
+          <p className={`rounded-[12px] bg-panel p-3 text-[14px] ${item.late_by ? "font-semibold text-bad" : ""}`}>
+            {line.name} line (roz {formatNumber(line.daily_units)} pcs): {item.today_pcs ? `aaj ${formatNumber(item.today_pcs)} pcs` : `shuru ${dayName(item.start_on, today)}`}, {workText(item.days)}, ready {dayName(item.ready_on, today)}
+            {item.late_by ? `: ${item.late_by} din late, isliye ise pehle lo ya extra shift lagao` : ""}.
+          </p>
+        ) : (
+          <p className="t-caption">Is product ki line abhi set nahi hai.</p>
+        )}
+        <p className="t-caption">Target aaya: {formatDateTime(t.raised_at)}</p>
+        {canAnswer ? <AnswerButtons t={t} pending={pending} answer={answer} /> : null}
+      </div>
+    </dialog>
+  );
+}
+
+/** The live targets, most pressing first, each with what, how much, by when, how urgent and how the line copes. */
+export function TargetList({ forecast, canAnswer, photos = {} }: { forecast: Forecast; canAnswer: boolean; photos?: Record<string, string> }) {
+  const { pending, answer } = useAnswer();
+  const targets = liveTargets(forecast);
+  const { plans } = linePlans(forecast);
+  const slot = new Map<string, { line: ForecastLine; item: QueueItem }>();
+  for (const p of plans) for (const item of p.queue) slot.set(item.product.product_id, { line: p.line, item });
 
   if (!targets.length) return <p className="t-caption">VRPRIME mein abhi koi product minimum se neeche nahi hai. Jaise hi koi jayega, yahan aur notification se pata chalega.</p>;
   const today = forecast.today;
@@ -97,15 +183,7 @@ export function TargetList({ forecast, canAnswer, photos = {} }: { forecast: For
               <p className="t-caption">Is product ki line abhi set nahi hai, isliye ready date nahi nikli.</p>
             )}
             <p className="t-caption">Target aaya: {formatDateTime(t.raised_at)}</p>
-            {canAnswer ? (
-              <div className="flex flex-wrap gap-2">
-                {ANSWERS.map((a) => (
-                  <button key={a.status} type="button" aria-pressed={t.status === a.status} disabled={pending || t.status === a.status} onClick={() => answer(t.id, a.status)} className={buttonClass(t.status === a.status ? "primary" : "row")}>
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            {canAnswer ? <AnswerButtons t={t} pending={pending} answer={answer} /> : null}
           </li>
         );
       })}
@@ -113,46 +191,145 @@ export function TargetList({ forecast, canAnswer, photos = {} }: { forecast: For
   );
 }
 
-/** Each line's queue of targets with ready dates, and what goes under its minimum in the next week. */
-export function LinePlanCard({ forecast }: { forecast: Forecast }) {
+type Picked = { p: ForecastProduct & { request: Target }; line?: ForecastLine; item?: QueueItem };
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+
+/** A product's photo as a square, or its initials when it has none. */
+function Thumb({ src, name, size }: { src?: string; name: string; size: number }) {
+  const box = "shrink-0 overflow-hidden rounded-[10px] border border-line-soft";
+  if (!src)
+    return (
+      <span aria-hidden className={`${box} grid place-items-center bg-panel text-[13px] font-bold text-muted`} style={{ width: size, height: size }}>
+        {initials(name)}
+      </span>
+    );
+  return (
+    <span className={`${box} bg-white`} style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- served by the portal at a fixed address, kept by the browser */}
+      <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+    </span>
+  );
+}
+
+/** "VRPRIME mein 1,980 + 0 raste mein, minimum 5,000". */
+const stockText = (p: ForecastProduct) => `VRPRIME mein ${formatNumber(p.stock)}${p.transit ? ` + ${formatNumber(p.transit)} raste mein` : ""}${p.min_units !== null ? `, minimum ${formatNumber(p.min_units)}` : ""}`;
+
+/** Urgent and Jaldi stand out; the rest need no chip in a short row. */
+const loud = (u: Urgency | null) => u === "urgent" || u === "soon";
+
+/**
+ * Rajesh's first card: each line's work, today's first. What the line makes today (photo, pieces today, the target and
+ * when it is ready), then what comes after, in order. A product opens its photo and details, with the answer buttons.
+ */
+export function LinePlanCard({ forecast, photos = {}, canAnswer = false }: { forecast: Forecast; photos?: Record<string, string>; canAnswer?: boolean }) {
   const { plans, noLine } = linePlans(forecast);
   const soon = comingUp(forecast);
   const today = forecast.today;
   const total = forecast.lines.reduce((n, l) => n + l.daily_units, 0);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const todayPcs = plans.reduce((n, pl) => n + pl.queue.reduce((m, q) => m + q.today_pcs, 0), 0);
   return (
     <Card className="g-pad">
-      <SectionHead title="Aapki lines" sub={forecast.lines.length ? `Har line aage kya banayegi aur kab ready hoga. Sab lines milakar: roz lagbhag ${formatNumber(total)} pcs.` : "Abhi koi line set nahi hai: VRPRIME add karega."} />
-      <div className="flex flex-col divide-y divide-line-soft">
-        {plans.map(({ line, queue, free_on }) => (
-          <div key={line.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-              <p className="text-[16px] font-semibold">{line.name}</p>
-              <p className="t-caption">
-                {formatNumber(line.daily_units)} pcs roz · {queue.length ? `free ${dayName(free_on, today)}` : "abhi free"}
-              </p>
+      <SectionHead
+        title="Aaj ka kaam"
+        sub={
+          forecast.lines.length
+            ? `Har line pe aaj kya banana hai, phir uske baad kya. Aaj sab lines milakar ${formatNumber(todayPcs)} pcs (poori capacity roz ${formatNumber(total)} pcs). Product pe click karo: photo aur poori detail.`
+            : "Abhi koi line set nahi hai: VRPRIME add karega."
+        }
+      />
+      <div className="grid grid-cols-1 gap-3 min-[900px]:grid-cols-2">
+        {plans.map(({ line, queue, total_pcs, work_days }) => {
+          const now = queue.filter((q) => q.today_pcs > 0);
+          const later = queue.filter((q) => q.today_pcs === 0);
+          const late = queue.filter((q) => q.late_by > 0).length;
+          const last = queue[queue.length - 1];
+          return (
+            <div key={line.id} className="flex flex-col gap-2.5 rounded-[14px] border border-line-soft p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <p className="text-[17px] font-bold">{line.name}</p>
+                <p className="t-caption">roz {formatNumber(line.daily_units)} pcs</p>
+              </div>
+              {queue.length ? (
+                <>
+                  <p className="t-caption -mt-1.5">
+                    {queue.length} product · {formatNumber(total_pcs)} pcs · {workText(work_days)} · sab ready {dayName(last!.ready_on, today)}
+                  </p>
+                  <div className="flex flex-col gap-2 rounded-[12px] bg-accent-soft p-2.5">
+                    <p className="text-[12px] font-bold uppercase tracking-wide text-accent-text">Aaj banao</p>
+                    {now.map((q) => (
+                      <button key={q.product.product_id} type="button" onClick={() => setPicked({ p: q.product, line, item: q })} className="focus-ring flex w-full items-center gap-3 rounded-[10px] text-left">
+                        <Thumb src={photos[q.product.product_id]} name={q.product.name} size={56} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-[16px] font-semibold underline decoration-line underline-offset-4">{q.product.name}</span>
+                            {loud(q.product.urgency) ? <Chip tone={URGENCY_TONE[q.product.urgency!]}>{URGENCY_LABEL[q.product.urgency!]}</Chip> : null}
+                          </span>
+                          <span className="block text-[22px] font-bold tabular-nums leading-tight">
+                            {formatNumber(q.today_pcs)} pcs <span className="text-[14px] font-medium text-muted">aaj</span>
+                          </span>
+                          <span className="t-caption block">
+                            Target {formatNumber(q.product.request.target)} pcs · ready {dayName(q.ready_on, today)}
+                            {q.product.request.make_by ? ` · chahiye ${dayName(q.product.request.make_by, today)}` : ""}
+                          </span>
+                          <span className="t-caption block">{stockText(q.product)}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {later.length ? (
+                    <div>
+                      <p className="mb-1 text-[13px] font-semibold text-muted">Uske baad</p>
+                      <ol className="flex flex-col">
+                        {later.map((q, i) => (
+                          <li key={q.product.product_id}>
+                            <button type="button" onClick={() => setPicked({ p: q.product, line, item: q })} className="focus-ring flex w-full items-center gap-2.5 rounded-[10px] py-1.5 text-left hover:bg-panel">
+                              <span className="w-5 shrink-0 text-right text-[13px] tabular-nums text-muted">{now.length + i + 1}.</span>
+                              <Thumb src={photos[q.product.product_id]} name={q.product.name} size={36} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[15px] font-medium">{q.product.name}</span>
+                                <span className={`block text-[13px] ${q.late_by ? "font-semibold text-bad" : "text-muted"}`}>
+                                  {formatNumber(q.product.request.target)} pcs · shuru {dayName(q.start_on, today)}, ready {dayName(q.ready_on, today)}
+                                  {q.late_by ? ` (${q.late_by} din late)` : ""}
+                                </span>
+                              </span>
+                              {loud(q.product.urgency) ? <Chip tone={URGENCY_TONE[q.product.urgency!]}>{URGENCY_LABEL[q.product.urgency!]}</Chip> : null}
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  ) : null}
+                  {late ? <p className="text-[13px] font-semibold text-bad">{late} product time pe ready nahi honge: inhe pehle lo ya extra shift lagao.</p> : null}
+                </>
+              ) : (
+                <p className="t-caption">Is line pe abhi kuch banana nahi hai.</p>
+              )}
             </div>
-            {queue.length ? (
-              <ol className="flex flex-col gap-1">
-                {queue.map((q, i) => (
-                  <li key={q.product.product_id} className="flex flex-wrap items-baseline justify-between gap-x-4 text-[15px]">
-                    <span>
-                      {i + 1}. {q.product.name}: <span className="font-semibold tabular-nums">{formatNumber(q.product.request.target)} pcs</span>
-                    </span>
-                    <span className={q.late_by ? "font-semibold text-bad" : "text-muted"}>
-                      ready {dayName(q.ready_on, today)}
-                      {q.product.request.make_by ? `, chahiye ${dayName(q.product.request.make_by, today)}` : ""}
-                      {q.late_by ? ` (${q.late_by} din late)` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="t-caption">Abhi kuch banana nahi hai.</p>
-            )}
-          </div>
-        ))}
+          );
+        })}
       </div>
-      {noLine.length ? <p className="t-caption mt-3">Bina line ke target: {noLine.map((p) => p.name).join(", ")}.</p> : null}
+      {noLine.length ? (
+        <div className="mt-3">
+          <p className="text-[13px] font-semibold text-muted">Bina line ke target (VRPRIME line set karega)</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {noLine.map((p) => (
+              <button key={p.product_id} type="button" onClick={() => setPicked({ p })} className="focus-ring flex items-center gap-2 rounded-[10px] border border-line-soft py-1 pl-1 pr-2.5 text-left text-[14px]">
+                <Thumb src={photos[p.product_id]} name={p.name} size={28} />
+                {p.name}: {formatNumber(p.request.target)} pcs
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {picked ? <ProductSheet picked={picked} photo={photos[picked.p.product_id]} today={today} canAnswer={canAnswer} onClose={() => setPicked(null)} /> : null}
       <div className="mt-4 border-t border-line-soft pt-3">
         <p className="text-[15px] font-semibold">Agle 7 din mein</p>
         {soon.length ? (

@@ -110,7 +110,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
             <SectionHead title="What to make" sub={`What ${supplier.name} has been asked to make, by when, and the answer. Raised when stock goes under the minimum.`} />
             <TargetList forecast={forecast} canAnswer={false} photos={photos} />
           </Card>
-          <LinePlanCard forecast={forecast} />
+          <LinePlanCard forecast={forecast} photos={photos} />
           <LinesEditor supplierId={id} lines={forecast.lines} />
           <ForecastTable forecast={forecast} canEdit warehouse={warehouse} />
         </>

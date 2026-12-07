@@ -15,7 +15,7 @@ import { PlanForm } from "@/components/supplier/plan-form";
 import { PlanList } from "@/components/supplier/plan-list";
 import { ForecastTable, LinePlanCard, LinesEditor, TargetList } from "@/components/supplier/forecast-panel";
 import { ProduceList } from "@/components/supplier/produce-list";
-import { forecastSample } from "./forecast-sample";
+import { forecastLiveLike, forecastSample } from "./forecast-sample";
 import { ProductionForm, ProductionLog, ReadyStockTable, RecipeEditor } from "@/components/supplier/production-panel";
 import { ProductsPanel } from "@/components/supplier/products-panel";
 import { Scanner } from "@/components/supplier/scanner";
@@ -41,7 +41,18 @@ import { BIG_DETAIL, BIG_PRODUCTS, DETAIL, DISPATCH, PRODUCTS, SENT_DETAIL, SUPP
 // Sample product photos (drawn here, not real pictures).
 const bottle = (fill: string, label: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><rect x="41" y="6" width="18" height="14" rx="3" fill="#111"/><path d="M35 20h30v10l7 9v52a5 5 0 0 1-5 5H33a5 5 0 0 1-5-5V39l7-9z" fill="${fill}"/><rect x="32" y="52" width="36" height="22" rx="2" fill="#fff"/><text x="50" y="67" font-size="12" font-family="Arial" font-weight="700" text-anchor="middle" fill="#111">${label}</text></svg>`)}`;
-const PHOTOS: Record<string, string> = { [pid(1)]: bottle("#ffd60a", "KC"), [pid(2)]: bottle("#16a34a", "RR") };
+const PHOTOS: Record<string, string> = {
+  [pid(1)]: bottle("#ffd60a", "KC"),
+  [pid(2)]: bottle("#16a34a", "RR"),
+  rat: bottle("#dc2626", "RB"),
+  lizard: bottle("#16a34a", "LZ"),
+  cockroach: bottle("#92400e", "CR"),
+  fabric: bottle("#2563eb", "FS"),
+  "live-1": bottle("#dc2626", "RK"),
+  "live-2": bottle("#b91c1c", "RB"),
+  "live-6": bottle("#0891b2", "AN"),
+  "live-14": bottle("#ffd60a", "TP"),
+};
 
 // A sample of the inventory software's products, for trying the master SKU search without a database.
 const MASTERS = [
@@ -165,6 +176,7 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
       {view === "home" ? (
         <div className="flex flex-col gap-4">
           <PageTitle title="Today" sub="2 things need your answer" />
+          {sp.old === "1" ? null : <LinePlanCard forecast={sp.fc === "live" ? forecastLiveLike(todayIST()) : forecastSample(todayIST())} photos={PHOTOS} canAnswer />}
           <Card className="g-pad">
             <SectionHead title="What VRPRIME wants next" sub="Make these, tell VRPRIME how far you are, and make the dispatch when ready." />
             <PlanList plans={PLANS} who="owner" dispatchBase="/dev/supplier" photos={PHOTOS} />
@@ -178,9 +190,8 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
             <>
               <Card className="g-pad">
                 <SectionHead title="Kya banana hai" sub="VRPRIME mein jo product minimum se neeche hai: kitna banana hai, kab tak bhejna hai, aur VRPRIME mein kitne din ka stock bacha hai." />
-                <TargetList forecast={forecastSample(todayIST())} canAnswer />
+                <TargetList forecast={sp.fc === "live" ? forecastLiveLike(todayIST()) : forecastSample(todayIST())} canAnswer photos={PHOTOS} />
               </Card>
-              <LinePlanCard forecast={forecastSample(todayIST())} />
             </>
           )}
           <MonthCartons dispatches={DISPATCHES} />
@@ -197,7 +208,7 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
             <SectionHead title="What to make" sub="What Rajesh Industries has been asked to make, by when, and the answer. Raised when stock goes under the minimum." />
             <TargetList forecast={forecastSample(todayIST())} canAnswer={false} />
           </Card>
-          <LinePlanCard forecast={forecastSample(todayIST())} />
+          <LinePlanCard forecast={forecastSample(todayIST())} photos={PHOTOS} />
           <LinesEditor supplierId="00000000-0000-4000-8000-000000000001" lines={forecastSample(todayIST()).lines} />
           <ForecastTable forecast={forecastSample(todayIST())} canEdit warehouse="Bhiwandi" />
         </div>

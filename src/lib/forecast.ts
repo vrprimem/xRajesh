@@ -97,6 +97,11 @@ export function daysText(days: number | null): string | null {
 
 const RANK: Record<Urgency, number> = { urgent: 0, soon: 1, planned: 2, unknown: 3 };
 
+/** How much of its minimum a product still has at VRPRIME (in stock + on the way): 0.2 = a fifth. No minimum: 1. */
+export function coverShare(p: ForecastProduct): number {
+  return p.min_units ? (p.stock + p.transit) / p.min_units : 1;
+}
+
 /** Most pressing first: the earliest date to fulfil, then the fewest days left, then by urgency and name. */
 export function byPressing(a: ForecastProduct, b: ForecastProduct): number {
   const da = a.request?.make_by ?? a.runs_out_on;
@@ -105,7 +110,9 @@ export function byPressing(a: ForecastProduct, b: ForecastProduct): number {
   const la = a.days_left ?? Infinity;
   const lb = b.days_left ?? Infinity;
   if (la !== lb) return la - lb;
-  return RANK[a.urgency ?? "unknown"] - RANK[b.urgency ?? "unknown"] || a.name.localeCompare(b.name);
+  const ra = RANK[a.urgency ?? "unknown"] - RANK[b.urgency ?? "unknown"];
+  if (ra) return ra;
+  return coverShare(a) - coverShare(b) || a.name.localeCompare(b.name);
 }
 
 /** The live targets still to be made (not those already dispatched), most pressing first. */
@@ -127,8 +134,13 @@ export function expectedTarget(p: ForecastProduct): number {
 /** The smallest target (the user, 2026-12-07: "minimum quantity him to prepare should be 10000 Units"). */
 export const MIN_TARGET = 10000;
 
-export type QueueItem = { product: ForecastProduct & { request: Target }; days: number; ready_on: string; late_by: number };
-export type LinePlan = { line: ForecastLine; queue: QueueItem[]; free_on: string };
+/**
+ * One target in a line's queue: how many days of the line's work it is, the day the line starts it and the day it is
+ * ready, how many days late that is against its date to fulfil, and how many of its pieces the line makes today.
+ */
+export type QueueItem = { product: ForecastProduct & { request: Target }; days: number; start_on: string; ready_on: string; late_by: number; today_pcs: number };
+/** A line's queue, the first day it has nothing left (free_on), and its total pieces and days of work. */
+export type LinePlan = { line: ForecastLine; queue: QueueItem[]; free_on: string; total_pcs: number; work_days: number };
 
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
@@ -141,17 +153,21 @@ export function linePlans(f: Forecast): { plans: LinePlan[]; noLine: (ForecastPr
   const plans = [...f.lines]
     .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
     .map((line) => {
-      let used = 0;
+      const daily = Math.max(1, line.daily_units);
+      let before = 0; // pieces of this line's work ahead of the current target
       const queue = targets
         .filter((t) => t.line_id === line.id)
         .map((product) => {
-          const days = product.request.target / Math.max(1, line.daily_units);
-          used += days;
-          const ready_on = addDays(f.today, Math.max(0, Math.ceil(used - 1e-9) - 1));
+          const target = product.request.target;
+          const days = target / daily;
+          const start_on = addDays(f.today, Math.floor(before / daily + 1e-9));
+          const ready_on = addDays(f.today, Math.max(0, Math.ceil((before + target) / daily - 1e-9) - 1));
+          const today_pcs = Math.max(0, Math.min(target, daily - before));
+          before += target;
           const late_by = product.request.make_by ? Math.max(0, dayDiff(product.request.make_by, ready_on)) : 0;
-          return { product, days, ready_on, late_by };
+          return { product, days, start_on, ready_on, late_by, today_pcs };
         });
-      return { line, queue, free_on: addDays(f.today, Math.ceil(used - 1e-9)) };
+      return { line, queue, free_on: addDays(f.today, Math.ceil(before / daily - 1e-9)), total_pcs: before, work_days: before / daily };
     });
   const known = new Set(f.lines.map((l) => l.id));
   return { plans, noLine: targets.filter((t) => !t.line_id || !known.has(t.line_id)) };
