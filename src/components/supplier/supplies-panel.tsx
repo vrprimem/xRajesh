@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FormButtons } from "@/components/supplier/entry-kit";
 import { useToast } from "@/components/toast";
 import { Card, Chip, EmptyState, Field, SectionHead, buttonClass } from "@/components/ui";
@@ -103,6 +103,12 @@ export function SuppliesPanel({
   };
   const [form, setForm] = useState<Form | null>(canEdit && startAdding ? { ...NEW } : null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // The supply being changed: its form opens under it, brought into view (a supply low in the list was changed off-screen).
+  const editing = useRef<HTMLDivElement>(null);
+  const editingId = form?.id ?? null;
+  useEffect(() => {
+    if (editingId) editing.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [editingId]);
   const [counting, setCounting] = useState<string | null>(null);
   const [countedBoxes, setCountedBoxes] = useState("");
   const [counted, setCounted] = useState("");
@@ -170,18 +176,8 @@ export function SuppliesPanel({
     });
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      {canEdit ? <input ref={photoInput} type="file" accept="image/*" className="sr-only" aria-label="Photo of the supply" onChange={(e) => e.target.files?.[0] && void uploadPhoto(e.target.files[0])} /> : null}
-      {canEdit ? (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => (setForm({ ...NEW }), setErrors({}))} className={buttonClass("primary")}>
-            Add a supply
-          </button>
-        </div>
-      ) : null}
-
-      {form ? (
+  /** The form to add a supply (at the top) or change one (under it, where the owner tapped Edit). */
+  const formCard = (form: Form) => (
         <Card className="g-pad">
           <form
             noValidate
@@ -272,7 +268,20 @@ export function SuppliesPanel({
             <FormButtons pending={pending} onCancel={() => setForm(null)} />
           </form>
         </Card>
+  );
+
+  return (
+    <div className="flex flex-col gap-4">
+      {canEdit ? <input ref={photoInput} type="file" accept="image/*" className="sr-only" aria-label="Photo of the supply" onChange={(e) => e.target.files?.[0] && void uploadPhoto(e.target.files[0])} /> : null}
+      {canEdit ? (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => (setForm({ ...NEW }), setErrors({}))} className={buttonClass("primary")}>
+            Add a supply
+          </button>
+        </div>
       ) : null}
+
+      {form && !form.id ? formCard(form) : null}
 
       {low.length ? (
         <div className="tone-row tone-bad">
@@ -325,7 +334,7 @@ export function SuppliesPanel({
                   {i.box_qty && i.on_hand >= i.box_qty ? <p className="t-caption tabular-nums">{formatQty(i.on_hand, i.unit)} in all</p> : null}
                   <p className="t-caption">{lastsText(daysLeft[i.id] ?? null)}</p>
                 </div>
-                {(canCount || canEdit) && counting !== i.id ? (
+                {(canCount || canEdit) && counting !== i.id && form?.id !== i.id ? (
                   <div className="flex w-full flex-wrap justify-end gap-2 min-[700px]:w-auto">
                     {canCount ? (
                       <button type="button" onClick={() => (setCounting(i.id), setCountedBoxes(""), setCounted(""), setCountError(""))} className={buttonClass("row")}>
@@ -334,7 +343,7 @@ export function SuppliesPanel({
                     ) : null}
                     {canEdit ? (
                       <>
-                        <button type="button" onClick={() => (setForm(formOf(i)), setErrors({}))} className={buttonClass("row")}>
+                        <button type="button" onClick={() => (setForm(formOf(i)), setErrors({}), setCounting(null))} className={buttonClass("row")}>
                           Edit
                         </button>
                         <button type="button" disabled={uploading} onClick={() => (setPhotoFor(i.id), photoInput.current?.click())} className={buttonClass("row")}>
@@ -347,6 +356,7 @@ export function SuppliesPanel({
                     ) : null}
                   </div>
                 ) : null}
+                {form?.id === i.id ? <div ref={editing} className="w-full scroll-mt-36">{formCard(form)}</div> : null}
                 {counting === i.id ? (
                   <form
                     noValidate
