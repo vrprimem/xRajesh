@@ -6,7 +6,7 @@ import { useToast } from "@/components/toast";
 import { Card, Chip, EmptyState, Field, SectionHead, buttonClass } from "@/components/ui";
 import { addDays, formatDate, formatNumber } from "@/lib/format";
 import { paceOf } from "@/lib/production";
-import { boxesAndPieces, formatQty, perLitre, readNumber, UNIT_SHORT, type ItemStock, type ProductionEntry, type ReadyRow, type RecipeLine, type RecipePer } from "@/lib/supplies";
+import { boxesAndPieces, formatQty, readNumber, UNIT_SHORT, type ItemStock, type ProductionEntry, type ReadyRow, type RecipeLine, type RecipePer } from "@/lib/supplies";
 import { countReady, removeProduction, saveProduction, saveRecipe } from "@/server/actions/supplies";
 
 type Product = Pick<ReadyRow, "product_id" | "name" | "units_per_carton" | "active">;
@@ -292,7 +292,7 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
     <Card className="g-pad">
       <SectionHead
         title="Recipes"
-        sub="What one piece uses (a bottle, a trigger, a sticker; a chemical mixed with water as the litres of liquid it holds) and what one box uses (the carton, tape)."
+        sub="What one piece uses (a bottle, a trigger, a sticker; a chemical by how much of it goes in one piece, in kg) and what one box uses (the carton, tape)."
       />
       {copied && canEdit ? (
         <div className="tone-row tone-info mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -320,8 +320,7 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
                         ? recipe
                             .map((r) => {
                               const it = itemById.get(r.item_id);
-                              // A chemical mixed with water: the litres of liquid ("0.25 L liquid of REPELLENT CHEMICAL").
-                              const qty = it && perLitre(it) ? `${formatQty(r.qty, "litre")} liquid of` : it ? formatQty(r.qty, it.unit) : r.qty;
+                              const qty = it ? formatQty(r.qty, it.unit) : r.qty;
                               return `${qty} ${it?.name ?? "supply"}${r.per === "carton" ? " per box" : ""}`;
                             })
                             .join(" · ")
@@ -357,9 +356,7 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
                   >
                     {lines.map((l, i) => {
                       const it = itemById.get(l.item_id);
-                      // A chemical mixed with water goes in as the litres of liquid; production takes the chemical off by what it makes.
-                      const mixed = it && perLitre(it) ? it : null;
-                      const unit = mixed ? "litre" : it?.unit;
+                      const unit = it?.unit;
                       return (
                         <div key={i} className="grid grid-cols-[1fr_auto] gap-2 min-[700px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
                           <select aria-label="Supply" className="input col-span-2 min-[700px]:col-span-1" value={l.item_id} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, item_id: e.target.value } : x)))}>
@@ -380,11 +377,7 @@ export function RecipeEditor({ products, items, recipes, canEdit }: { products: 
                           <button type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))} className={buttonClass("row")} aria-label={`Take ${itemById.get(l.item_id)?.name ?? "this supply"} out`}>
                             Remove
                           </button>
-                          {mixed?.mix_qty && mixed.mix_litres ? (
-                            <p className="t-caption col-span-full -mt-1">
-                              Litres of liquid. {formatQty(mixed.mix_qty, mixed.unit)} makes {formatQty(mixed.mix_litres, "litre")}, so what is made takes the chemical off by that.
-                            </p>
-                          ) : null}
+                          {it?.kind === "chemical" ? <p className="t-caption col-span-full -mt-1">How much of the chemical goes in one {l.per === "carton" ? "box" : "piece"}, in {UNIT_SHORT[it.unit]}.</p> : null}
                         </div>
                       );
                     })}

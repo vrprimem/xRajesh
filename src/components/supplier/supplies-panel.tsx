@@ -20,11 +20,8 @@ type Form = {
   simple: string;
   simpleHi: string;
   simpleMr: string;
-  /** A chemical: this much of it makes these litres of liquid with water. */
-  mixQty: string;
-  mixLitres: string;
 };
-const NEW: Form = { id: null, name: "", kind: "bottle", unit: "pcs", low: "", active: true, simple: "", simpleHi: "", simpleMr: "", mixQty: "", mixLitres: "" };
+const NEW: Form = { id: null, name: "", kind: "bottle", unit: "pcs", low: "", active: true, simple: "", simpleHi: "", simpleMr: "" };
 const formOf = (i: ItemStock): Form => ({
   id: i.id,
   name: i.name,
@@ -35,8 +32,6 @@ const formOf = (i: ItemStock): Form => ({
   simple: i.simple_name ?? "",
   simpleHi: i.simple_name_hi ?? "",
   simpleMr: i.simple_name_mr ?? "",
-  mixQty: i.mix_qty ? String(i.mix_qty) : "",
-  mixLitres: i.mix_litres ? String(i.mix_litres) : "",
 });
 
 /** The simple names a supply has, English first: "100ml Bottle · 100ml बोतल · 100ml बाटली". */
@@ -124,13 +119,6 @@ export function SuppliesPanel({
     if (!form.name.trim()) e.name = "Enter a name";
     const lowLevel = form.low.trim() ? readNumber(form.low) : null;
     if (form.low.trim() && lowLevel === null) e.low = "A number, or leave it empty";
-    // What a chemical makes with water: both, or neither.
-    const chemical = form.kind === "chemical";
-    const mixQty = chemical && form.mixQty.trim() ? readNumber(form.mixQty) : null;
-    const mixLitres = chemical && form.mixLitres.trim() ? readNumber(form.mixLitres) : null;
-    const anyMix = Boolean(chemical && (form.mixQty.trim() || form.mixLitres.trim()));
-    if (anyMix && !(mixQty && mixQty > 0)) e.mix_qty = "How much of it: a number above 0";
-    if (anyMix && !(mixLitres && mixLitres > 0)) e.mix_litres = "How many litres it makes: a number above 0";
     setErrors(e);
     if (Object.keys(e).length) return;
     startTransition(async () => {
@@ -144,8 +132,6 @@ export function SuppliesPanel({
         simple_name: form.simple,
         simple_name_hi: form.simpleHi,
         simple_name_mr: form.simpleMr,
-        mix_qty: anyMix ? mixQty : null,
-        mix_litres: anyMix ? mixLitres : null,
       });
       if (toast.result(result)) setForm(null);
       else if (!result.ok && result.fieldErrors) setErrors(result.fieldErrors);
@@ -222,27 +208,7 @@ export function SuppliesPanel({
               <p className="t-caption self-end">How many in one box: the warehouse person says it at the godown, when goods come in or at a count.</p>
             </div>
             {form.kind === "chemical" ? (
-              <fieldset className="flex flex-col gap-3 rounded-[12px] border border-line-soft p-3">
-                <legend className="px-1 text-[15px] font-bold">Mixed with water</legend>
-                <p className="t-caption -mt-1">
-                  What it makes with water, e.g. 1.5 kg makes 160 L. The godown then shows how many bottles it fills. In a product&rsquo;s recipe, this chemical is then the
-                  litres of liquid one piece takes (0.25 for a 250ml bottle), and what is made takes the chemical off by that.
-                </p>
-                <div className="grid gap-4 min-[700px]:grid-cols-2">
-                  <Field label="This much of it" htmlFor="si-mixqty" error={errors.mix_qty}>
-                    <div className="relative">
-                      <input id="si-mixqty" className="input pr-10" inputMode="decimal" placeholder="e.g. 1.5" value={form.mixQty} onChange={(e) => setForm({ ...form, mixQty: e.target.value })} />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[14px] text-muted">{UNIT_SHORT[form.unit]}</span>
-                    </div>
-                  </Field>
-                  <Field label="Makes" htmlFor="si-mixlitres" error={errors.mix_litres}>
-                    <div className="relative">
-                      <input id="si-mixlitres" className="input pr-10" inputMode="decimal" placeholder="e.g. 160" value={form.mixLitres} onChange={(e) => setForm({ ...form, mixLitres: e.target.value })} />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[14px] text-muted">L</span>
-                    </div>
-                  </Field>
-                </div>
-              </fieldset>
+              <p className="t-caption -mt-1">A chemical is counted in kg (or litres). In a product&rsquo;s recipe, put how much of it goes in one piece: production takes that off its stock.</p>
             ) : null}
             <fieldset className="flex flex-col gap-3 rounded-[12px] border border-line-soft p-3">
               <legend className="px-1 text-[15px] font-bold">Name for the godown staff</legend>
@@ -323,11 +289,6 @@ export function SuppliesPanel({
                     {i.box_qty ? ` · 1 box = ${formatQty(i.box_qty, i.unit)}` : ""}
                     {i.low_level !== null ? ` · low at ${formatQty(i.low_level, i.unit)}` : ""}
                   </p>
-                  {i.mix_qty && i.mix_litres ? (
-                    <p className="t-caption">
-                      {formatQty(i.mix_qty, i.unit)} makes {formatQty(i.mix_litres, "litre")} of liquid with water
-                    </p>
-                  ) : null}
                 </div>
                 <div className="text-right">
                   <p className="text-[18px] font-bold tabular-nums">{formatBoxes(i.on_hand, i.unit, i.box_qty)}</p>

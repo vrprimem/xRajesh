@@ -53,14 +53,7 @@ const itemSchema = z
     simple_name: z.string().trim().max(120, "At most 120 letters").optional(),
     simple_name_hi: z.string().trim().max(120, "At most 120 letters").optional(),
     simple_name_mr: z.string().trim().max(120, "At most 120 letters").optional(),
-    // A chemical mixed with water: this much of it makes these litres of liquid (both, or both null). Its recipes then
-    // say the litres of liquid a piece takes.
-    mix_qty: z.number().gt(0, "Above 0").max(1e9).nullable().optional(),
-    mix_litres: z.number().gt(0, "Above 0").max(1e9).nullable().optional(),
-  })
-  .refine((v) => (v.mix_qty == null) === (v.mix_litres == null), {
-    message: "Say how much of it makes how many litres, or leave both empty",
-    path: ["mix_litres"],
+    // A chemical is no longer "mixed with water" (20261208100000): its recipe is the kg of it in one piece.
   });
 
 export async function saveItem(supplierId: unknown, input: unknown): Promise<ActionResult<string>> {
@@ -127,7 +120,7 @@ export async function goodsIn(itemId: unknown, qty: unknown, photo: unknown = nu
 
 /**
  * Made today: pieces of a product finished today, packed in `boxes` boxes (the godown says how many boxes and how many
- * in each). Its recipe's materials are taken off: per piece, and per box packed; a chemical by the litres of liquid.
+ * in each). Its recipe's materials are taken off: per piece, and per box packed; a chemical by its kg in one piece.
  */
 export async function madeToday(productId: unknown, units: unknown, boxes: unknown = null): Promise<ActionResult<string>> {
   const who = await allowed("anyone");

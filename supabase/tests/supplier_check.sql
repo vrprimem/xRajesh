@@ -1308,12 +1308,13 @@ begin
   assert blocked, 'what it makes needs both: how much makes how many litres';
 
   -- Boxes packed are the cartons used, whatever they held: 5 boxes of 12 use 5 cartons, not 60 over the 20 a carton.
-  -- And the recipe''s 0.5 L of liquid a unit is 30 L for 60 units: 2.5 L of the chemical, at half a litre to 6 L.
+  -- And a chemical comes off by its recipe in its own unit (20261208100000), whatever it was said to make with water:
+  -- 0.5 a unit is 30 for 60 units.
   select on_hand into num from public.supplier_item_stock(s_a) where id = i_box;
   select on_hand into litres from public.supplier_item_stock(s_a) where id = i_chem;
   pr1 := public.supplier_production_save(jsonb_build_object('product_id', p_a, 'made_on', current_date, 'units', 60, 'cartons', 5));
   assert (select on_hand from public.supplier_item_stock(s_a) where id = i_box) = num - 5, 'boxes packed are the cartons used';
-  assert (select on_hand from public.supplier_item_stock(s_a) where id = i_chem) = litres - 2.5, 'the chemical comes off by what it makes';
+  assert (select on_hand from public.supplier_item_stock(s_a) where id = i_chem) = litres - 30, 'the chemical comes off by its recipe, in its own unit';
   perform public.supplier_production_delete(pr1);
   assert (select on_hand from public.supplier_item_stock(s_a) where id = i_box) = num, 'and come back with the entry';
   blocked := false;

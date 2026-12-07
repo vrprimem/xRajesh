@@ -69,11 +69,11 @@ const ITEMS: GodownItem[] = [
   sticker("st-tap", "STICKER TAP CLEANER 400ML", ["Tap Sticker", "टैप स्टिकर", "टॅप स्टिकर"], 800),
   sticker("st-screen250", "STICKER SCREEN CLEANER 250ML", ["Screen Sticker 250ml", "स्क्रीन स्टिकर 250ml", "स्क्रीन स्टिकर 250ml"], 2000),
   sticker("st-screen500", "STICKER SCREEN CLEANER 500ML", ["Screen Sticker 500ml", "स्क्रीन स्टिकर 500ml", "स्क्रीन स्टिकर 500ml"], 1000),
-  // Chemicals, bought by the kg (a box of 1.5 kg, of 1 kg); each mixed with water as the bottles are filled.
-  other("ch-rep", "REPELLENT CHEMICAL", "chemical", "kg", ["Repellent Chemical", "रिपेलेंट केमिकल", "रिपेलेंट केमिकल"], 1.5, 4.5, 1.5, { qty: 1.5, litres: 160 }),
-  other("ch-kitchen", "KITCHEN CHEMICAL", "chemical", "kg", ["Kitchen Chemical", "किचन केमिकल", "किचन केमिकल"], 1, 5, 2, { qty: 1, litres: 12 }),
-  other("ch-tap", "TAP CHEMICAL", "chemical", "kg", ["Tap Chemical", "टैप केमिकल", "टॅप केमिकल"], 1, 2, 2, { qty: 1, litres: 12 }),
-  other("ch-screen", "SCREEN CHEMICAL", "chemical", "kg", ["Screen Chemical", "स्क्रीन केमिकल", "स्क्रीन केमिकल"], 1, 3, 1, { qty: 1, litres: 20 }),
+  // Chemicals, bought by the kg (a box of 1.5 kg, of 1 kg); a recipe says the kg of it in one bottle.
+  other("ch-rep", "REPELLENT CHEMICAL", "chemical", "kg", ["Repellent Chemical", "रिपेलेंट केमिकल", "रिपेलेंट केमिकल"], 1.5, 4.5, 1.5),
+  other("ch-kitchen", "KITCHEN CHEMICAL", "chemical", "kg", ["Kitchen Chemical", "किचन केमिकल", "किचन केमिकल"], 1, 5, 2),
+  other("ch-tap", "TAP CHEMICAL", "chemical", "kg", ["Tap Chemical", "टैप केमिकल", "टॅप केमिकल"], 1, 2, 2),
+  other("ch-screen", "SCREEN CHEMICAL", "chemical", "kg", ["Screen Chemical", "स्क्रीन केमिकल", "स्क्रीन केमिकल"], 1, 3, 1),
   other("box", "HARD CARTON 5 PLY", "carton_hard", "pcs", ["Carton Box", "कार्टन बॉक्स", "कार्टन बॉक्स"], null, 150, 50),
 ];
 
@@ -81,12 +81,10 @@ const ITEMS: GodownItem[] = [
 const colours = familyColours(ITEMS.map((i) => ({ kind: i.kind, name: staffName(i, "en") })));
 export const GODOWN_ITEMS: GodownItem[] = ITEMS.map((i) => ({ ...i, photo: pictureFor(i.kind, staffName(i, "en"), colours) }));
 
-// Each bottle: its bottle, its trigger or pump, its sticker, and its chemical by the litres of liquid it holds (with
-// the kg of chemical that takes, as the server gives it); each carton: one box.
-const chemical = (id: string, litres: number) => {
-  const mix = ITEMS.find((i) => i.id === id)?.mix;
-  return { itemId: id, qty: mix ? (litres * mix.qty) / mix.litres : litres, per: "unit" as const, litres };
-};
+// Each bottle: its bottle, its trigger or pump, its sticker, and the kg of its chemical (the sample bottle's litres at
+// so much chemical a litre); each carton: one box.
+const KG_A_LITRE: Record<string, number> = { "ch-rep": 1.5 / 160, "ch-kitchen": 1 / 12, "ch-tap": 1 / 12, "ch-screen": 1 / 20 };
+const chemical = (id: string, litres: number) => ({ itemId: id, qty: Math.round(litres * (KG_A_LITRE[id] ?? 1) * 10000) / 10000, per: "unit" as const });
 const recipe = (bottle: string, pump: string, sticker: string, chemicalId: string, litres: number) => [
   { itemId: bottle, qty: 1, per: "unit" as const },
   { itemId: pump, qty: 1, per: "unit" as const },

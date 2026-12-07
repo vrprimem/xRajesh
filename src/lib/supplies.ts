@@ -122,7 +122,7 @@ export type ReadyRow = {
   last_made_on: string | null;
 };
 
-const qtyFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
+const qtyFormat = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 4 });
 const rupeeFormat = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** A quantity of a supply: "1,000 pcs", "12.5 L". */

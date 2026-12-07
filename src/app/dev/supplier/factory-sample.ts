@@ -55,8 +55,6 @@ export function factorySample(plans: PlanNeed[]) {
       simple_name: "Repellent Chemical",
       simple_name_hi: "रिपेलेंट केमिकल",
       simple_name_mr: "रिपेलेंट केमिकल",
-      mix_qty: 1.5,
-      mix_litres: 160,
     },
   ];
   // As the database lists them: by kind, then name.
@@ -70,8 +68,8 @@ export function factorySample(plans: PlanNeed[]) {
     { product_id: pid(1), item_id: iid(7), qty: 1, per: "carton" },
     { product_id: pid(1), item_id: iid(9), qty: 2.5, per: "carton" },
     { product_id: pid(2), item_id: iid(3), qty: 1, per: "unit" },
-    // The repellent chemical mixed with water: the litres of liquid a bottle holds.
-    { product_id: pid(2), item_id: iid(22), qty: 0.3, per: "unit" },
+    // The repellent chemical: the kg of it in one bottle.
+    { product_id: pid(2), item_id: iid(22), qty: 0.0028, per: "unit" },
     { product_id: pid(2), item_id: iid(8), qty: 1, per: "carton" },
   ];
   // The recipes as production takes them off: the chemical in kg.
