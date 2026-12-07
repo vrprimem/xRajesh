@@ -1317,6 +1317,20 @@ begin
   assert (select on_hand from public.supplier_item_stock(s_a) where id = i_chem) = litres - 30, 'the chemical comes off by its recipe, in its own unit';
   perform public.supplier_production_delete(pr1);
   assert (select on_hand from public.supplier_item_stock(s_a) where id = i_box) = num, 'and come back with the entry';
+
+  -- Recipe amounts keep 7 decimals (20261208110000): 0.3125 ml of a chemical counted in litres is 0.0003125 L, and
+  -- 10,000 pieces take 3.125 L of it, not the 3.0 L that 4 decimals (0.0003) would give.
+  perform public.supplier_recipe_save(p_a, jsonb_build_array(jsonb_build_object('item_id', i_chem, 'qty', 0.0003125)));
+  assert (select qty = 0.0003125 from public.supplier_recipes where product_id = p_a and item_id = i_chem), 'a recipe keeps 7 decimals';
+  select on_hand into litres from public.supplier_item_stock(s_a) where id = i_chem;
+  pr1 := public.supplier_production_save(jsonb_build_object('product_id', p_a, 'made_on', current_date, 'units', 10000));
+  assert (select on_hand from public.supplier_item_stock(s_a) where id = i_chem) = litres - 3.125, '10,000 pieces take 3.125 L';
+  perform public.supplier_production_delete(pr1);
+  perform public.supplier_recipe_save(p_a, jsonb_build_array(
+    jsonb_build_object('item_id', i_bottle, 'qty', 1, 'per', 'unit'),
+    jsonb_build_object('item_id', i_trig, 'qty', 1),
+    jsonb_build_object('item_id', i_chem, 'qty', 0.5),
+    jsonb_build_object('item_id', i_box, 'qty', 1, 'per', 'carton')));
   blocked := false;
   begin
     perform public.supplier_production_save(jsonb_build_object('product_id', p_a, 'made_on', current_date, 'units', 4, 'cartons', 5));
