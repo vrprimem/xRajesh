@@ -6,9 +6,30 @@ import { ConfirmButton } from "@/components/supplier/entry-kit";
 import { WithPhoto } from "@/components/supplier/product-photo";
 import { useToast } from "@/components/toast";
 import { Card, Chip, SectionHead, buttonClass } from "@/components/ui";
-import { TARGET_STATUS_LABEL, URGENCY_LABEL, URGENCY_TONE, comingUp, dayName, expectedTarget, daysText, linePlans, liveTargets, workText, type Forecast, type ForecastLine, type ForecastProduct, type QueueItem, type Target, type Urgency } from "@/lib/forecast";
-import { formatDateTime, formatNumber } from "@/lib/format";
-import { deleteLine, respondProduce, saveLine, setProductLine, setThreshold } from "@/server/actions/supplier";
+import {
+  HOLD_REASONS,
+  HOLD_REASON_LABEL,
+  TARGET_STATUS_LABEL,
+  URGENCY_LABEL,
+  URGENCY_TONE,
+  comingUp,
+  dayName,
+  expectedTarget,
+  daysText,
+  isHeld,
+  linePlans,
+  liveTargets,
+  workText,
+  type Forecast,
+  type ForecastLine,
+  type ForecastProduct,
+  type HoldReason,
+  type QueueItem,
+  type Target,
+  type Urgency,
+} from "@/lib/forecast";
+import { addDays, formatDateTime, formatNumber } from "@/lib/format";
+import { deleteLine, holdTarget, respondProduce, saveLine, setProductLine, setThreshold } from "@/server/actions/supplier";
 
 // Rajesh's dashboard: what to make and by when (targets raised when VRPRIME's stock goes under the minimum), how each
 // line's queue works out, what is coming up, and every product's days of stock at VRPRIME. VRPRIME sees the same and
@@ -49,6 +70,90 @@ function AnswerButtons({ t, pending, answer }: { t: Target; pending: boolean; an
         </button>
       ))}
     </div>
+  );
+}
+
+/** "Ruka hua: Thu, 10 Dec se ban payega · Raw material nahi hai: 28MM cap" for a held target, else null. */
+function holdText(t: Target, today: string): string | null {
+  if (!isHeld(t, today)) return null;
+  return `Ruka hua: ${dayName(t.hold_until!, today)} se ban payega · ${HOLD_REASON_LABEL[t.hold_reason ?? "other"]}${t.hold_note ? `: ${t.hold_note}` : ""}`;
+}
+
+/**
+ * Rajesh cannot make a target now (no raw material and so on): he says why and from which day he can, and VRPRIME is
+ * told. A held target shows that, with "Ab ban sakta hai" to put it back and "Date badlo" to change it. VRPRIME
+ * (canEdit false) only reads it.
+ */
+function HoldBox({ t, today, canEdit }: { t: Target; today: string; canEdit: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  const held = isHeld(t, today);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<HoldReason>(t.hold_reason ?? "material");
+  const [note, setNote] = useState(t.hold_note ?? "");
+  const [until, setUntil] = useState(held ? t.hold_until! : "");
+  const send = (u: string | null) =>
+    startTransition(async () => {
+      if (toast.result(await holdTarget(t.id, u, u ? reason : null, u ? note : null))) {
+        setOpen(false);
+        router.refresh();
+      }
+    });
+  const text = holdText(t, today);
+  if (!canEdit) return text ? <p className="rounded-[12px] bg-warn-soft p-3 text-[14px] font-semibold">{text}</p> : null;
+  if (!open)
+    return text ? (
+      <div className="flex flex-col gap-2 rounded-[12px] bg-warn-soft p-3">
+        <p className="text-[14px] font-semibold">{text}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={pending} onClick={() => send(null)} className={buttonClass("primary")}>
+            Ab ban sakta hai
+          </button>
+          <button type="button" disabled={pending} onClick={() => setOpen(true)} className={buttonClass("row")}>
+            Date badlo
+          </button>
+        </div>
+      </div>
+    ) : (
+      <button type="button" onClick={() => setOpen(true)} className={buttonClass("outline", "self-start")}>
+        Abhi nahi ban sakta?
+      </button>
+    );
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-[12px] border border-line p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send(until);
+      }}
+    >
+      <p className="text-[15px] font-semibold">Abhi kyun nahi ban sakta?</p>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Wajah">
+        {HOLD_REASONS.map((r) => (
+          <button key={r} type="button" role="radio" aria-checked={reason === r} onClick={() => setReason(r)} className={buttonClass(reason === r ? "primary" : "row")}>
+            {HOLD_REASON_LABEL[r]}
+          </button>
+        ))}
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="t-caption">{reason === "material" ? "Kaunsa material? (jaise 28MM cap, sticker)" : "Thoda likhiye"}</span>
+        <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="t-caption">Kab se ban payega?</span>
+        <input className="input w-48" type="date" required min={addDays(today, 1)} max={addDays(today, 180)} value={until} onChange={(e) => setUntil(e.target.value)} />
+      </label>
+      <p className="t-caption">Yeh product us din tak production se hat jayega, aur VRPRIME ko pata chal jayega taaki target uske hisaab se ho.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={pending || !until || (reason === "other" && !note.trim())} className={buttonClass("primary")}>
+          VRPRIME ko batao
+        </button>
+        <button type="button" disabled={pending} onClick={() => setOpen(false)} className={buttonClass("row")}>
+          Rehne do
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -108,11 +213,12 @@ function ProductSheet({ picked, photo, today, canAnswer, onClose }: { picked: Pi
         {line && item ? (
           <p className={`rounded-[12px] bg-panel p-3 text-[14px] ${item.late_by ? "font-semibold text-bad" : ""}`}>
             {line.name} line (roz {formatNumber(line.daily_units)} pcs): {item.today_pcs ? `aaj ${formatNumber(item.today_pcs)} pcs` : `shuru ${dayName(item.start_on, today)}`}, {workText(item.days)}, ready {dayName(item.ready_on, today)}
-            {item.late_by ? `: ${item.late_by} din late, isliye ise pehle lo ya extra shift lagao` : ""}.
+            {item.late_by ? `: ${item.late_by} din late${item.held ? "" : ", isliye ise pehle lo ya extra shift lagao"}` : ""}.
           </p>
         ) : (
           <p className="t-caption">Is product ki line abhi set nahi hai.</p>
         )}
+        <HoldBox key={`${t.id}-${t.hold_until}`} t={t} today={today} canEdit={canAnswer} />
         <p className="t-caption">Target aaya: {formatDateTime(t.raised_at)}</p>
         {canAnswer ? <AnswerButtons t={t} pending={pending} answer={answer} /> : null}
       </div>
@@ -123,6 +229,7 @@ function ProductSheet({ picked, photo, today, canAnswer, onClose }: { picked: Pi
 /** The live targets, most pressing first, each with what, how much, by when, how urgent and how the line copes. */
 export function TargetList({ forecast, canAnswer, photos = {} }: { forecast: Forecast; canAnswer: boolean; photos?: Record<string, string> }) {
   const { pending, answer } = useAnswer();
+  const [picked, setPicked] = useState<Picked | null>(null);
   const targets = liveTargets(forecast);
   const { plans } = linePlans(forecast);
   const slot = new Map<string, { line: ForecastLine; item: QueueItem }>();
@@ -177,16 +284,25 @@ export function TargetList({ forecast, canAnswer, photos = {} }: { forecast: For
             {at ? (
               <p className={`text-[14px] ${at.item.late_by ? "font-semibold text-bad" : ""}`}>
                 {at.line.name} line: {workText(at.item.days)} ({formatNumber(at.line.daily_units)} pcs roz), ready {dayName(at.item.ready_on, today)}
-                {at.item.late_by ? `: ${at.item.late_by} din late, isliye ise pehle shuru karo ya extra shift lagao` : ""}.
+                {at.item.late_by ? `: ${at.item.late_by} din late${at.item.held ? "" : ", isliye ise pehle shuru karo ya extra shift lagao"}` : ""}.
               </p>
             ) : (
               <p className="t-caption">Is product ki line abhi set nahi hai, isliye ready date nahi nikli.</p>
             )}
+            {holdText(t, today) ? <p className="rounded-[12px] bg-warn-soft px-3 py-2 text-[14px] font-semibold">{holdText(t, today)}</p> : null}
             <p className="t-caption">Target aaya: {formatDateTime(t.raised_at)}</p>
-            {canAnswer ? <AnswerButtons t={t} pending={pending} answer={answer} /> : null}
+            {canAnswer ? (
+              <div className="flex flex-wrap gap-2">
+                <AnswerButtons t={t} pending={pending} answer={answer} />
+                <button type="button" onClick={() => setPicked({ p, line: at?.line, item: at?.item })} className={buttonClass("outline")}>
+                  {isHeld(t, today) ? "Ruka hua: badlo" : "Abhi nahi ban sakta?"}
+                </button>
+              </div>
+            ) : null}
           </li>
         );
       })}
+      {picked ? <ProductSheet picked={picked} photo={photos[picked.p.product_id]} today={today} canAnswer={canAnswer} onClose={() => setPicked(null)} /> : null}
     </ul>
   );
 }
@@ -248,8 +364,9 @@ export function LinePlanCard({ forecast, photos = {}, canAnswer = false }: { for
       <div className="grid grid-cols-1 gap-3 min-[900px]:grid-cols-2">
         {plans.map(({ line, queue, total_pcs, work_days }) => {
           const now = queue.filter((q) => q.today_pcs > 0);
-          const later = queue.filter((q) => q.today_pcs === 0);
-          const late = queue.filter((q) => q.late_by > 0).length;
+          const later = queue.filter((q) => q.today_pcs === 0 && !q.held);
+          const held = queue.filter((q) => q.held);
+          const late = queue.filter((q) => q.late_by > 0 && !q.held).length;
           const last = queue[queue.length - 1];
           return (
             <div key={line.id} className="flex flex-col gap-2.5 rounded-[14px] border border-line-soft p-3">
@@ -283,6 +400,7 @@ export function LinePlanCard({ forecast, photos = {}, canAnswer = false }: { for
                         </span>
                       </button>
                     ))}
+                    {now.length ? null : <p className="text-[14px]">Aaj is line pe kuch nahi: sab ruka hua hai.</p>}
                   </div>
                   {later.length ? (
                     <div>
@@ -305,6 +423,31 @@ export function LinePlanCard({ forecast, photos = {}, canAnswer = false }: { for
                           </li>
                         ))}
                       </ol>
+                    </div>
+                  ) : null}
+                  {held.length ? (
+                    <div className="rounded-[12px] bg-warn-soft p-2.5">
+                      <p className="mb-1 text-[13px] font-semibold">Ruka hua (abhi nahi ban sakta)</p>
+                      <ul className="flex flex-col">
+                        {held.map((q) => (
+                          <li key={q.product.product_id}>
+                            <button type="button" onClick={() => setPicked({ p: q.product, line, item: q })} className="focus-ring flex w-full items-center gap-2.5 rounded-[10px] py-1.5 text-left">
+                              <Thumb src={photos[q.product.product_id]} name={q.product.name} size={36} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[15px] font-medium">{q.product.name}</span>
+                                <span className="block text-[13px]">
+                                  {dayName(q.product.request.hold_until!, today)} se · {HOLD_REASON_LABEL[q.product.request.hold_reason ?? "other"]}
+                                  {q.product.request.hold_note ? `: ${q.product.request.hold_note}` : ""}
+                                </span>
+                                <span className={`block text-[13px] ${q.late_by ? "font-semibold text-bad" : "text-muted"}`}>
+                                  {formatNumber(q.product.request.target)} pcs · ready {dayName(q.ready_on, today)}
+                                  {q.late_by ? ` (${q.late_by} din late)` : ""}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   ) : null}
                   {late ? <p className="text-[13px] font-semibold text-bad">{late} product time pe ready nahi honge: inhe pehle lo ya extra shift lagao.</p> : null}

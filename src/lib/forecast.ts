@@ -22,7 +22,25 @@ export const URGENCY_TONE: Record<Urgency, "bad" | "warn" | "info" | "neutral"> 
 
 export type TargetStatus = "open" | "accepted" | "in_production" | "dispatched";
 export const TARGET_STATUS_LABEL: Record<TargetStatus, string> = { open: "Jawab baaki", accepted: "Accept kiya", in_production: "Ban raha hai", dispatched: "Bhej diya" };
-export type Target = { id: string; status: TargetStatus; target: number; make_by: string | null; raised_at: string; responded_at: string | null };
+export type HoldReason = "material" | "machine" | "labour" | "other";
+export const HOLD_REASONS: HoldReason[] = ["material", "machine", "labour", "other"];
+export const HOLD_REASON_LABEL: Record<HoldReason, string> = { material: "Raw material nahi hai", machine: "Machine / line kharab", labour: "Labour nahi hai", other: "Doosri wajah" };
+
+/**
+ * A target. hold_until: Rajesh cannot make it before this day (no raw material and so on), with the reason and his note;
+ * null when it is not held.
+ */
+export type Target = {
+  id: string;
+  status: TargetStatus;
+  target: number;
+  make_by: string | null;
+  raised_at: string;
+  responded_at: string | null;
+  hold_until: string | null;
+  hold_reason: HoldReason | null;
+  hold_note: string | null;
+};
 
 export type ForecastLine = { id: string; name: string; daily_units: number; position: number };
 export type ForecastProduct = {
@@ -54,6 +72,7 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "
 const list = (v: unknown) => (Array.isArray(v) ? v.map(obj).filter((x): x is Record<string, unknown> => !!x) : []);
 const URGENCIES: readonly string[] = ["urgent", "soon", "planned", "unknown"];
 const STATUSES: readonly string[] = ["open", "accepted", "in_production", "dispatched"];
+const REASONS: readonly string[] = HOLD_REASONS;
 
 /** The database's answer as a Forecast; anything missing reads as empty. */
 export function parseForecast(data: unknown, today: string): Forecast {
@@ -81,7 +100,17 @@ export function parseForecast(data: unknown, today: string): Forecast {
         urgency: URGENCIES.includes(str(p.urgency)) ? (p.urgency as Urgency) : null,
         request:
           r && STATUSES.includes(str(r.status))
-            ? { id: str(r.id), status: r.status as TargetStatus, target: num(r.target), make_by: strOrNull(r.make_by), raised_at: str(r.raised_at), responded_at: strOrNull(r.responded_at) }
+            ? {
+                id: str(r.id),
+                status: r.status as TargetStatus,
+                target: num(r.target),
+                make_by: strOrNull(r.make_by),
+                raised_at: str(r.raised_at),
+                responded_at: strOrNull(r.responded_at),
+                hold_until: strOrNull(r.hold_until),
+                hold_reason: REASONS.includes(str(r.hold_reason)) ? (r.hold_reason as HoldReason) : null,
+                hold_note: strOrNull(r.hold_note),
+              }
             : null,
       };
     }),
@@ -138,7 +167,10 @@ export const MIN_TARGET = 10000;
  * One target in a line's queue: how many days of the line's work it is, the day the line starts it and the day it is
  * ready, how many days late that is against its date to fulfil, and how many of its pieces the line makes today.
  */
-export type QueueItem = { product: ForecastProduct & { request: Target }; days: number; start_on: string; ready_on: string; late_by: number; today_pcs: number };
+export type QueueItem = { product: ForecastProduct & { request: Target }; days: number; start_on: string; ready_on: string; late_by: number; today_pcs: number; held: boolean };
+
+/** Held: Rajesh said he cannot make it yet, and that day has not come. */
+export const isHeld = (t: Target, today: string) => !!t.hold_until && t.hold_until > today;
 /** A line's queue, the first day it has nothing left (free_on), and its total pieces and days of work. */
 export type LinePlan = { line: ForecastLine; queue: QueueItem[]; free_on: string; total_pcs: number; work_days: number };
 
@@ -147,6 +179,7 @@ const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z
 /**
  * Each line's work, one target after another, most pressing first, starting today at the line's pieces a day: when each
  * would be ready, and how many days late that is against its date to fulfil. `free_on` is the first day with nothing left.
+ * A held target goes after the others and does not start before the day Rajesh gave (the line may stand idle till then).
  */
 export function linePlans(f: Forecast): { plans: LinePlan[]; noLine: (ForecastProduct & { request: Target })[] } {
   const targets = liveTargets(f);
@@ -154,20 +187,26 @@ export function linePlans(f: Forecast): { plans: LinePlan[]; noLine: (ForecastPr
     .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
     .map((line) => {
       const daily = Math.max(1, line.daily_units);
-      let before = 0; // pieces of this line's work ahead of the current target
-      const queue = targets
-        .filter((t) => t.line_id === line.id)
-        .map((product) => {
-          const target = product.request.target;
-          const days = target / daily;
-          const start_on = addDays(f.today, Math.floor(before / daily + 1e-9));
-          const ready_on = addDays(f.today, Math.max(0, Math.ceil((before + target) / daily - 1e-9) - 1));
-          const today_pcs = Math.max(0, Math.min(target, daily - before));
-          before += target;
-          const late_by = product.request.make_by ? Math.max(0, dayDiff(product.request.make_by, ready_on)) : 0;
-          return { product, days, start_on, ready_on, late_by, today_pcs };
-        });
-      return { line, queue, free_on: addDays(f.today, Math.ceil(before / daily - 1e-9)), total_pcs: before, work_days: before / daily };
+      const mine = targets.filter((t) => t.line_id === line.id);
+      const free = mine.filter((t) => !isHeld(t.request, f.today));
+      const held = mine.filter((t) => isHeld(t.request, f.today)).sort((a, b) => a.request.hold_until!.localeCompare(b.request.hold_until!) || byPressing(a, b));
+      let at = 0; // days from today when the line is next free
+      let total = 0;
+      const queue = [...free, ...held].map((product) => {
+        const target = product.request.target;
+        const days = target / daily;
+        const isH = isHeld(product.request, f.today);
+        const begin = isH ? Math.max(at, dayDiff(f.today, product.request.hold_until!)) : at;
+        const end = begin + days;
+        const start_on = addDays(f.today, Math.floor(begin + 1e-9));
+        const ready_on = addDays(f.today, Math.max(0, Math.ceil(end - 1e-9) - 1));
+        const today_pcs = Math.max(0, Math.min(target, Math.round((1 - begin) * daily)));
+        at = end;
+        total += target;
+        const late_by = product.request.make_by ? Math.max(0, dayDiff(product.request.make_by, ready_on)) : 0;
+        return { product, days, start_on, ready_on, late_by, today_pcs, held: isH };
+      });
+      return { line, queue, free_on: addDays(f.today, Math.ceil(at - 1e-9)), total_pcs: total, work_days: total / daily };
     });
   const known = new Set(f.lines.map((l) => l.id));
   return { plans, noLine: targets.filter((t) => !t.line_id || !known.has(t.line_id)) };

@@ -627,6 +627,67 @@ begin
   select e into fcp from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_a::text;
   assert fcp->'request'->>'id' = q::text and (fcp->'request'->>'target')::int = 10000 and (fcp->'request'->>'make_by')::date = fday
     and fcp->'request'->>'status' = 'open', 'the dashboard shows the live target';
+
+  -- Holding a target until a date (since 2026-12-07): Rajesh says when he can make it; VRPRIME is told.
+  delete from public.notifications where user_id = u_adm and kind = 'supplier_produce';
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.supplier_target_hold(q, ((now() at time zone 'Asia/Kolkata')::date + 5), 'material', '  28MM cap  ');
+  fc := public.supplier_forecast(s_a);
+  reset role;
+  assert (select hold_until = (now() at time zone 'Asia/Kolkata')::date + 5 and hold_reason = 'material' and hold_note = '28MM cap'
+            and held_by = u_raj and status = 'open' from public.supplier_produce_requests where id = q), 'a target is held until a date, with the reason and note';
+  select e into fcp from jsonb_array_elements(fc->'products') e where e->>'product_id' = p_a::text;
+  assert (fcp->'request'->>'hold_until')::date = (now() at time zone 'Asia/Kolkata')::date + 5 and fcp->'request'->>'hold_reason' = 'material'
+    and fcp->'request'->>'hold_note' = '28MM cap', 'the dashboard shows the hold';
+  select title || ' | ' || body into t from public.notifications where user_id = u_adm and kind = 'supplier_produce';
+  assert t like '% cannot make % until % | No raw material: 28MM cap. Target 10,000 pcs; VRPRIME stock runs out %', 'VRPRIME is told why and until when: ' || coalesce(t, 'none');
+  set local role authenticated;
+  blocked := false;
+  begin
+    perform public.supplier_target_hold(q, (now() at time zone 'Asia/Kolkata')::date, 'material', null);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a hold must end tomorrow or later';
+  blocked := false;
+  begin
+    perform public.supplier_target_hold(q, (now() at time zone 'Asia/Kolkata')::date + 181, 'material', null);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a hold is at most 6 months';
+  blocked := false;
+  begin
+    perform public.supplier_target_hold(q, (now() at time zone 'Asia/Kolkata')::date + 3, 'holiday', null);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a hold needs a known reason';
+  blocked := false;
+  begin
+    perform public.supplier_target_hold(q, (now() at time zone 'Asia/Kolkata')::date + 3, 'other', '   ');
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, '"other" needs a few words';
+  perform set_config('request.jwt.claims', json_build_object('sub', u_scan, 'role', 'authenticated')::text, true);
+  blocked := false;
+  begin
+    perform public.supplier_target_hold(q, null, null, null);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'the warehouse person cannot hold or release a target';
+  perform set_config('request.jwt.claims', json_build_object('sub', u_oth, 'role', 'authenticated')::text, true);
+  blocked := false;
+  begin
+    perform public.supplier_target_hold(q, null, null, null);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'another supplier cannot touch the target';
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  perform public.supplier_target_hold(q, null, null, null);
+  reset role;
+  assert (select hold_until is null and hold_reason is null and hold_note is null from public.supplier_produce_requests where id = q), 'put back in production';
+  assert exists (select 1 from public.notifications where user_id = u_adm and kind = 'supplier_produce' and title like '% can make % again'),
+    'VRPRIME is told it is back';
+  delete from public.notifications where user_id = u_adm and kind = 'supplier_produce';
   update public.inventory_stock set pieces = 500 where code = 'SPCHK-1' and warehouse_id = w_main;
   perform private.supplier_produce_check();
   assert (select status from public.supplier_produce_requests where id = q) = 'cleared', 'back above the minimum clears it';

@@ -107,6 +107,22 @@ test("each line makes its targets one after another", () => {
   );
 });
 
+test("a held target waits for its day, after the others", () => {
+  const held = { ...ANSWER, products: ANSWER.products.map((p) => (p.product_id === "rb" ? { ...p, request: { ...(p.request as unknown as object), hold_until: "2026-12-10", hold_reason: "material", hold_note: "28MM cap" } } : p)) };
+  const f = parseForecast(held, TODAY);
+  assert.deepEqual(f.products[0].request?.hold_reason, "material");
+  assert.equal(f.products[0].request?.hold_note, "28MM cap");
+  const [rat] = linePlans(f).plans;
+  // rb2 (12,000 at 5,000 a day) goes first today; rb waits till the 10th, then 2 days: ready the 11th, 2 days after its date.
+  assert.deepEqual(rat.queue.map((q) => [q.product.product_id, q.held, q.start_on, q.ready_on, q.today_pcs, q.late_by]), [
+    ["rb2", false, "2026-12-07", "2026-12-09", 5000, 0],
+    ["rb", true, "2026-12-10", "2026-12-11", 0, 2],
+  ]);
+  const over = parseForecast({ ...held, products: held.products.map((p) => (p.product_id === "rb" ? { ...p, request: { ...(p.request as unknown as object), hold_until: TODAY } } : p)) }, TODAY);
+  assert.equal(linePlans(over).plans[0].queue[0].product.product_id, "rb", "on its day the hold is over");
+  assert.equal(parseForecast({ products: [product({ request: { ...target("x", 1, null), hold_reason: "holiday" } })] }, TODAY).products[0].request?.hold_reason, null, "an unknown reason is none");
+});
+
 test("coming up: under the minimum within a week at today's speed", () => {
   const f = parseForecast(ANSWER, TODAY);
   assert.deepEqual(comingUp(f).map((p) => p.product_id), ["ok"]);

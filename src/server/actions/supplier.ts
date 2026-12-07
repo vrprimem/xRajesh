@@ -185,6 +185,23 @@ export async function respondProduce(requestId: unknown, status: unknown): Promi
   return step("supplier_produce_respond", { p_request: request, p_status: status }, "save your answer", "Answer saved", true);
 }
 
+const HOLD_REASONS = ["material", "machine", "labour", "other"];
+
+/**
+ * Rajesh cannot make a target yet: hold it until `until` (YYYY-MM-DD) with a reason and a note; `until` null puts it back
+ * in production. The database checks the date (tomorrow to 6 months ahead) and tells VRPRIME.
+ */
+export async function holdTarget(requestId: unknown, until: unknown, reason: unknown, note: unknown): Promise<ActionResult> {
+  const request = id(requestId);
+  if (!request) return NOT_ALLOWED;
+  if (until === null) return step("supplier_target_hold", { p_request: request, p_until: null, p_reason: null, p_note: null }, "put it back", "Wapas production mein", true);
+  if (typeof until !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(until)) return { ok: false, message: "Date chuniye: kab se ban payega?" };
+  if (typeof reason !== "string" || !HOLD_REASONS.includes(reason)) return { ok: false, message: "Wajah chuniye." };
+  const text = typeof note === "string" ? note.trim().slice(0, 200) : "";
+  if (reason === "other" && !text) return { ok: false, message: "Thoda likhiye: kyun nahi ban sakta?" };
+  return step("supplier_target_hold", { p_request: request, p_until: until, p_reason: reason, p_note: text || null }, "save it", "VRPRIME ko bata diya", true);
+}
+
 // ---- VRPRIME's side (owner and admin; the database refuses a supplier login) -----------------------------------------------
 
 async function staff(ownerOnly = false): Promise<ActionResult<never> | null> {
