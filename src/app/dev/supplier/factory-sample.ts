@@ -80,7 +80,7 @@ export function factorySample(plans: PlanNeed[]) {
     [0, 1, 480], [1, 1, 1200], [1, 2, 600], [2, 2, 900], [3, 1, 1150], [5, 1, 960], [5, 2, 480], [6, 1, 1200], [7, 2, 960],
     [8, 1, 1080], [9, 1, 720], [9, 2, 480], [10, 2, 864], [12, 1, 1200], [13, 2, 720],
   ];
-  const entries: ProductionEntry[] = made.map(([ago, p, units], i) => ({ id: `e${i}`, product_id: pid(p), made_on: d(ago), units, note: i === 2 ? "night shift" : null, created_at: `${d(ago)}T12:00:00Z` }));
+  const entries: ProductionEntry[] = made.map(([ago, p, units], i) => ({ id: `e${i}`, product_id: pid(p), made_on: d(ago), units, note: i === 2 ? "night shift" : i === 0 ? "Dispatch 13 (auto)" : null, created_at: `${d(ago)}T12:00:00Z` }));
 
   const ready: ReadyRow[] = [
     { product_id: pid(1), name: "Kitchen Cleaner Spray 500ml", units_per_carton: 24, daily_capacity: 1200, active: true, ready: 1320, made_7d: 4990, made_30d: 7990, days_30d: 8, last_made_on: d(0) },

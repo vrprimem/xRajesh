@@ -1213,6 +1213,30 @@ begin
   assert blocked, 'a supply cannot be in a recipe twice';
   assert (select count(*) from public.supplier_recipes where product_id = p_a) = 4, 'a refused recipe leaves the old one';
 
+  -- Closing a dispatch entered what it loaded as made (no production had been entered), with no recipe then: nothing
+  -- came off. Cleared here, so the production checks below start from none.
+  select coalesce(sum(k.units), 0) into n from public.supplier_cartons k where k.dispatch_id = d_a and k.status = 'loaded';
+  assert n > 0 and (select sum(units) from public.supplier_production where dispatch_id = d_a) = n
+     and (select count(*) from public.supplier_production where product_id = p_a) = 1,
+    'closing a dispatch enters its loaded pieces as made';
+  assert not exists (select 1 from public.supplier_item_moves m join public.supplier_production x on x.id = m.production_id where x.dispatch_id = d_a),
+    'with no recipe, nothing came off';
+  reset role;
+  delete from public.supplier_production where product_id = p_a;
+  set local role authenticated;
+  -- With production entered first, the dispatch takes only what that did not cover, by the recipe, once.
+  perform public.supplier_production_save(jsonb_build_object('product_id', p_a, 'made_on', (now() at time zone 'Asia/Kolkata')::date, 'units', 10));
+  reset role;
+  assert private.supplier_dispatch_take(d_a) = 1, 'the dispatch takes its one product';
+  assert (select units from public.supplier_production where dispatch_id = d_a) = n - 10, 'production entered first is used first';
+  assert (select on_hand from public.supplier_item_stock(s_a) where id = i_bottle) = 1000 - n, 'the bottles of every piece loaded came off, once';
+  assert private.supplier_dispatch_take(d_a) = 0, 'a dispatch takes its supplies once';
+  assert private.ready_units(p_a) = 0, 'the ready stock comes to nothing, not below';
+  delete from public.supplier_production where product_id = p_a;
+  assert (select on_hand from public.supplier_item_stock(s_a) where id = i_bottle) = 1000, 'removing the entries gives the supplies back';
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+
   pr1 := public.supplier_production_save(jsonb_build_object('product_id', p_a, 'made_on', current_date, 'units', 100));
   select on_hand into num from public.supplier_item_stock(s_a) where id = i_bottle;
   assert num = 900, '100 units made use 100 bottles';

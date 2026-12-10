@@ -282,7 +282,7 @@ export function SuppliesPanel({
         <Card className="g-pad">
           <SectionHead
             title="Stock"
-            sub="Goods in at the godown adds; production takes what its recipe uses; a count sets it. How long it lasts is at the rate production used it over the last 30 days."
+            sub="Goods in at the godown adds; production takes what its recipe uses (a closed dispatch counts as made for what was not entered); a count sets it. How long it lasts is at the rate production used it over the last 30 days."
             action={
               items.some((i) => !i.active) ? (
                 <button type="button" onClick={() => setShowAll(!showAll)} className={buttonClass("row")}>

@@ -57,7 +57,7 @@ export function ProductionForm({ products, today }: { products: Product[]; today
 
   return (
     <Card className="g-pad">
-      <SectionHead title="Enter production" sub="What was made and packed. The supplies it used come off their stock by the product's recipe." />
+      <SectionHead title="Enter production" sub="What was made and packed. The supplies it used come off their stock by the product's recipe. A closed dispatch enters what it loaded beyond this by itself." />
       <form
         noValidate
         className="flex flex-col gap-4"
