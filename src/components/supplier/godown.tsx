@@ -277,7 +277,7 @@ export function Godown({
   scanHref?: string;
   defaultLang?: Lang;
 }) {
-  const [lang, setLang] = useState<Lang>(defaultLang ?? (view === "vrprime" ? "en" : "hi"));
+  const [lang, setLang] = useState<Lang>(defaultLang ?? (view === "staff" ? "hi" : "en"));
   const [flow, setFlow] = useState<Flow | null>(null);
   const [busy, setBusy] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);

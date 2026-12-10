@@ -36,6 +36,7 @@ import { todayIST } from "@/lib/format";
 import { isLow, recipeUses } from "@/lib/supplies";
 import type { DispatchDetail, DispatchSummary, PlanRow, ProduceRow, StockRow } from "@/server/supplier-data";
 import { factorySample } from "./factory-sample";
+import { HelperBot } from "@/components/supplier/helper-bot";
 import { BIG_DETAIL, BIG_PRODUCTS, DETAIL, DISPATCH, PRODUCTS, SENT_DETAIL, SUPPLIER, pid } from "./sample";
 
 // The supplier portal's screens with fake data and no login, for checking layout at 360px, in dark mode and in print.
@@ -452,6 +453,16 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
           <StaffLogins me="u1" logins={[{ id: "u1", name: "Aman", role: "owner", active: true }, { id: "u2", name: "Jigar", role: "admin", active: true }]} />
           <DispatchPanel detail={{ ...DETAIL, dispatch: { ...DETAIL.dispatch, status: "closed", closed_at: "2026-11-23T09:00:00Z" } }} who="vrprime" base="/dev/supplier" deletedHref="/dev/supplier?view=vrprime" />
         </div>
+      ) : null}
+      {who === "owner" && view !== "vrprime" ? (
+        <HelperBot
+          data={{
+            supplies: f.items.filter((i) => i.active).map((i) => ({ name: i.name, also: [i.simple_name, i.simple_name_hi].filter((x): x is string => Boolean(x)), stock: formatBoxes(Math.max(0, i.on_hand), i.unit, i.box_qty), low: isLow(i), daysLeft: f.daysLeft[i.id] ?? null })),
+            products: f.ready.map((r) => ({ name: r.name, ready: r.ready, made7: r.made_7d })),
+            targets: targetSignals(forecastSample(todayIST()), "hi"),
+            dispatches: dispatchSignals(DISPATCHES.filter((d) => d.status === "planned" || d.status === "loading"), todayIST(), "hi", (id) => `/dev/supplier?view=dispatch&d=${id}`),
+          }}
+        />
       ) : null}
     </PortalShell>
   );

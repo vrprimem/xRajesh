@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PortalShell } from "@/components/portal-shell";
+import { HelperBot } from "@/components/supplier/helper-bot";
 import { requirePortalUser } from "@/lib/auth";
 import { SUPPLIER_MORE, supplierLinks } from "@/lib/supplier-nav";
 import { createClient } from "@/lib/supabase/server";
@@ -14,6 +15,7 @@ export default async function SupplierLayout({ children }: { children: ReactNode
   return (
     <PortalShell home="/supplier" title={user.supplierName} sub={`VRPRIME supplier portal · ${user.name}${user.role === "supplier_owner" ? "" : " (warehouse)"}`} links={links} more={SUPPLIER_MORE}>
       {children}
+      {user.role === "supplier_owner" ? <HelperBot /> : null}
     </PortalShell>
   );
 }

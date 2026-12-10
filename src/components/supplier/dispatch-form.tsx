@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ProductPhoto } from "@/components/supplier/product-photo";
+import { ProductPicker } from "@/components/supplier/product-picker";
 import { useToast } from "@/components/toast";
 import { Card, Field, buttonClass } from "@/components/ui";
 import { formatNumber, noun } from "@/lib/format";
@@ -112,27 +113,23 @@ export function LinesEditor({
           const w = kg(l.weight);
           return (
             <div key={l.key} className="grid grid-cols-2 items-end gap-2 rounded-[12px] border border-line-soft p-3 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]">
-              <label className="col-span-2 flex flex-col gap-1 text-[14px] text-muted sm:col-span-1">
+              <div className="col-span-2 flex flex-col gap-1 text-[14px] text-muted sm:col-span-1">
                 Product
                 <span className="flex items-center gap-2">
                   <ProductPhoto src={photos[l.product_id]} name={p?.name ?? "the product"} size={48} />
-                  <select
-                    className="input min-w-0 flex-1"
-                    aria-label={`Product, line ${i + 1}`}
+                  <ProductPicker
+                    products={products}
+                    photos={photos}
+                    label={`Product, line ${i + 1}`}
                     value={l.product_id}
-                    onChange={(e) => {
-                      const next = byId.get(e.target.value);
+                    note={(id) => (existing?.has(id) ? "on this dispatch" : lines.some((x) => x.product_id === id && x.key !== l.key) ? "already added" : null)}
+                    onPick={(id) => {
+                      const next = byId.get(id);
                       if (next) set(l.key, { ...freshLine(next, l.key, existing?.get(next.id)), cartons: l.cartons });
                     }}
-                  >
-                    {products.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} ({a.units_per_carton}/carton){existing?.has(a.id) ? " · on this dispatch" : ""}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </span>
-              </label>
+              </div>
               <label className="flex flex-col gap-1 text-[14px] text-muted">
                 Cartons
                 <input className="input" inputMode="numeric" aria-label={`Cartons, line ${i + 1}`} value={l.cartons} onChange={(e) => set(l.key, { cartons: e.target.value.replace(/\D/g, "") })} />
