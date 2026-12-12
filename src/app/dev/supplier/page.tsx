@@ -38,6 +38,8 @@ import type { DispatchDetail, DispatchSummary, PlanRow, ProduceRow, StockRow } f
 import { factorySample } from "./factory-sample";
 import { HelperBot } from "@/components/supplier/helper-bot";
 import { PricingPanel } from "@/components/supplier/pricing-panel";
+import { InvoicePanel } from "@/components/supplier/invoice-panel";
+import { INVOICES, INVOICE_DETAILS, INVOICE_DISPATCHES, INVOICE_HSN, INVOICE_PRICES, INVOICE_PRODUCTS } from "./invoice-sample";
 import { BIG_DETAIL, BIG_PRODUCTS, DETAIL, DISPATCH, PRODUCTS, SENT_DETAIL, SUPPLIER, pid } from "./sample";
 
 // The supplier portal's screens with fake data and no login, for checking layout at 360px, in dark mode and in print.
@@ -106,7 +108,7 @@ const PLANS: PlanRow[] = [
   ] },
 ];
 
-const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "sentdispatch", "scan", "labels", "products", "pricing", "vrprime", "plan", "reset", "signin"] as const;
+const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "sentdispatch", "scan", "labels", "products", "pricing", "invoices", "vrprime", "plan", "reset", "signin"] as const;
 
 const PREVIEW_HREF: Record<string, string> = {
   "/supplier": "/dev/supplier",
@@ -120,6 +122,7 @@ const PREVIEW_HREF: Record<string, string> = {
   "/supplier/products": "/dev/supplier?view=products",
   "/supplier/reports": "/dev/supplier?view=vrprime",
   "/supplier/pricing": "/dev/supplier?view=pricing",
+  "/supplier/invoices": "/dev/supplier?view=invoices",
   "/supplier/alerts": "/dev/supplier?view=plan",
 };
 
@@ -407,6 +410,22 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
               ...f.items.map((i, n) => ({ kind: "item" as const, id: i.id, name: i.name, unit: i.unit, active: i.active, price: n % 4 === 3 ? null : i.unit === "kg" ? 180 + n * 10 : i.unit === "litre" ? 95 : [2.4, 3.9, 0.8, 18][n % 4], gst_pct: n % 4 === 3 ? null : 18, from_day: todayIST(), prev_price: n === 0 ? 2.2 : null, prev_from: n === 0 ? addDays(todayIST(), -20) : null })),
               ...f.ready.map((r, n) => ({ kind: "product" as const, id: r.product_id, name: r.name, unit: "pcs", active: r.active, price: n === 2 ? null : [28, 34, 0, 9][n % 4], gst_pct: n === 2 ? null : 18, from_day: todayIST(), prev_price: null, prev_from: null })),
             ]}
+          />
+        </>
+      ) : null}
+      {view === "invoices" ? (
+        <>
+          <PageTitle title="Tax invoices" sub="GST bills to VRPRIME, one for each dispatch" />
+          <InvoicePanel
+            demo
+            supplierId={SUPPLIER}
+            base="/dev/supplier/invoice"
+            details={sp.empty === "1" ? { ...INVOICE_DETAILS, seller_gstin: "", buyer_name: "" } : INVOICE_DETAILS}
+            hsn={INVOICE_HSN}
+            invoices={INVOICES}
+            dispatches={INVOICE_DISPATCHES}
+            products={INVOICE_PRODUCTS.map((p) => ({ id: p.id, name: p.name, active: p.active }))}
+            prices={INVOICE_PRICES}
           />
         </>
       ) : null}

@@ -58,6 +58,8 @@ declare
   pr1 uuid;
   num numeric;
   ph1 text;
+  d_inv uuid;
+  d_inv2 uuid;
   ph2 text;
   gp text;
   stored boolean;
@@ -2124,6 +2126,109 @@ begin
     exception when insufficient_privilege then blocked := true;
     end;
     assert blocked, 'others cannot set a price';
+    reset role;
+  end loop;
+
+  -- Tax invoices: the same people as pricing. A dispatch that has left, its loaded cartons, the rate of its day.
+  insert into public.supplier_dispatches (supplier_id, number, status, due_on, closed_at)
+  values (s_a, (select max(number) + 1 from public.supplier_dispatches where supplier_id = s_a), 'closed', current_date, now())
+  returning id into d_inv;
+  insert into public.supplier_cartons (supplier_id, dispatch_id, product_id, carton_type, units, carton_no, barcode, status, loaded_at) values
+    (s_a, d_inv, p_a, 'H', 10, 1, '9900000000000001', 'loaded', now()),
+    (s_a, d_inv, p_a, 'H', 10, 2, '9900000000000002', 'loaded', now()),
+    (s_a, d_inv, p_a2, 'H', 7, 3, '9900000000000003', 'loaded', now()),
+    (s_a, d_inv, p_a2, 'H', 7, 4, '9900000000000004', 'void', null);
+  insert into public.supplier_dispatches (supplier_id, number, status, due_on)
+  values (s_a, (select max(number) + 1 from public.supplier_dispatches where supplier_id = s_a), 'loading', current_date)
+  returning id into d_inv2;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  blocked := false;
+  begin
+    perform public.supplier_invoice_make(s_a, d_inv);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'no bill before the bill details';
+  blocked := false;
+  begin
+    perform public.supplier_bill_details_set(s_a, '{"seller_gstin": "27ABCDE1234F1Z"}');
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a wrong GSTIN is refused';
+  perform public.supplier_bill_details_set(s_a, '{"seller_name": "Rajesh Enterprises", "seller_gstin": "27abcde1234f1z5",
+    "buyer_name": "VRPRIME", "buyer_gstin": "27AAACV1234A1Z9", "prefix": "re"}');
+  assert (select seller_gstin = '27ABCDE1234F1Z5' and prefix = 'RE' from public.supplier_bill_details where supplier_id = s_a), 'details saved in capitals';
+  blocked := false;
+  begin
+    perform public.supplier_invoice_make(s_a, d_inv);
+  exception when invalid_parameter_value then blocked := sqlerrm like '%SP Second%';
+  end;
+  assert blocked, 'a product with no selling price stops the bill, by name';
+  perform public.supplier_price_set(s_a, null, p_a2, 12.5, 5);
+  blocked := false;
+  begin
+    perform public.supplier_invoice_make(s_a, d_inv);
+  exception when invalid_parameter_value then blocked := sqlerrm like '%HSN%';
+  end;
+  assert blocked, 'a product with no HSN stops the bill';
+  perform public.supplier_hsn_set(s_a, p_a, '3808');
+  perform public.supplier_hsn_set(s_a, p_a2, '38089');
+  blocked := false;
+  begin
+    perform public.supplier_invoice_make(s_a, d_inv2);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a dispatch still loading is not billed';
+  q := public.supplier_invoice_make(s_a, d_inv);
+  assert (select seq = 1 and invoice_no = 'RE/' || fy || '/001' and not interstate and taxable = 887.50 and cgst = 74.19
+    and sgst = 74.19 and igst = 0 and total = 1036 and round_off = 0.12 and parties->>'buyer_name' = 'VRPRIME'
+    from public.supplier_invoices where id = q), 'the bill: 20 x 40 at 18% and 7 x 12.50 at 5%, CGST and SGST, rounded';
+  assert (select count(*) = 2 and sum(qty) = 27 and sum(cartons) = 3 from public.supplier_invoice_lines where invoice_id = q), 'loaded cartons only, a line a product';
+  blocked := false;
+  begin
+    perform public.supplier_invoice_make(s_a, d_inv);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'one live bill a dispatch';
+  blocked := false;
+  begin
+    perform public.supplier_invoice_cancel(s_a, q, ' ');
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'cancelling needs a reason';
+  perform public.supplier_invoice_cancel(s_a, q, 'wrong rate');
+  reset role;
+  -- The dispatch left 5 days ago, and the first product had an older price then.
+  update public.supplier_dispatches set closed_at = now() - interval '5 days' where id = d_inv;
+  insert into public.supplier_prices (supplier_id, product_id, price, gst_pct, from_day) values (s_a, p_a, 30, 18, current_date - 10);
+  perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.supplier_bill_details_set(s_a, '{"seller_name": "Rajesh Enterprises", "seller_gstin": "27ABCDE1234F1Z5",
+    "buyer_name": "VRPRIME", "buyer_gstin": "29AAACV1234A1Z9", "prefix": "RE"}');
+  q := public.supplier_invoice_make(s_a, d_inv);
+  assert (select seq = 2 and interstate and cgst = 0 and sgst = 0 and igst = 112.38 and taxable = 687.50 from public.supplier_invoices where id = q),
+    'VRPRIME''s admin bills; the next number; IGST across states; the rate of the day it left';
+  assert (select rate from public.supplier_invoice_lines where invoice_id = q and product_id = p_a) = 30, 'the older price for an older dispatch';
+  assert (select rate from public.supplier_invoice_lines where invoice_id = q and product_id = p_a2) = 12.5, 'priced later: its first price';
+  assert (select count(*) from public.supplier_invoices where supplier_id = s_a) = 2, 'a cancelled bill stays, with its number';
+  reset role;
+  foreach u_pick in array array[u_scan, u_oth] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u_pick, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    assert (select count(*) from public.supplier_invoices) = 0 and (select count(*) from public.supplier_invoice_lines) = 0
+      and (select count(*) from public.supplier_bill_details) = 0, 'others read no bills';
+    blocked := false;
+    begin
+      perform public.supplier_invoice_make(s_a, d_inv);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'others cannot make a bill';
+    blocked := false;
+    begin
+      perform public.supplier_bill_details_set(s_a, '{}');
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'others cannot change the bill details';
     reset role;
   end loop;
 

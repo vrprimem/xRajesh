@@ -1,7 +1,7 @@
 import type { SupplierRole } from "./types.ts";
 
 // The supplier's links. On phones the bottom bar holds the first four and "More" (/supplier/more lists the rest); wide
-// screens show them all. Pricing is the supplier's owner's (and VRPRIME's admin's). The warehouse person gets three links and nothing else:
+// screens show them all. Pricing and invoices are the supplier's owner's (and VRPRIME's admin's). The warehouse person gets three links and nothing else:
 // his supplies (the godown), dispatches, and scanning the next dispatch.
 
 /** A link; `pattern` (a regular expression on the path) says when it is the current page, else the path starts it. */
@@ -30,6 +30,7 @@ export function supplierLinks(role: SupplierRole, unread: number): NavLink[] {
     { href: "/supplier/products", label: "Products" },
     { href: "/supplier/reports", label: "Reports" },
     { href: "/supplier/pricing", label: "Pricing" },
+    { href: "/supplier/invoices", label: "Invoices" },
     { href: "/supplier/alerts", label: "Alerts", badge: unread },
   ];
 }
