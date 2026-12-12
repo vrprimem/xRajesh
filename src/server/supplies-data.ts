@@ -1,5 +1,6 @@
 import "server-only";
 import { addDays } from "@/lib/format";
+import { readPriceRows, type PriceRow } from "@/lib/pricing";
 import { shiftMonth } from "@/lib/report";
 import { recipeUses, type Cost, type ItemMove, type ItemStock, type Payment, type ProductionEntry, type Purchase, type ReadyRow, type RecipeLine, type VendorBalance } from "@/lib/supplies";
 import { notInstalled, soft, supplierDb } from "@/server/supplier-data";
@@ -152,4 +153,12 @@ export async function loadOwed(supplierId: string): Promise<number> {
   const { data, error } = await db.rpc("supplier_vendor_balances", { p_supplier: supplierId });
   if (error) return 0;
   return ((data ?? []) as VendorBalance[]).reduce((sum, v) => sum + Math.max(0, n(v.due)), 0);
+}
+
+/** Every supply and product with today's price and the one before: the supplier's owner and VRPRIME's owner and admin. */
+export async function loadPrices(supplierId: string): Promise<{ rows: PriceRow[]; installed: boolean }> {
+  const db = await supplierDb();
+  const { data, error } = await db.rpc("supplier_price_list", { p_supplier: supplierId });
+  if (error) return { rows: soft("prices", error, null, []), installed: !notInstalled(error) };
+  return { rows: readPriceRows(data), installed: true };
 }

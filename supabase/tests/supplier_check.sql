@@ -15,6 +15,7 @@ declare
   u_raj uuid := gen_random_uuid();   -- supplier A, owner
   u_scan uuid := gen_random_uuid();  -- supplier A, warehouse person
   u_oth uuid := gen_random_uuid();   -- supplier B, owner
+  u_pick uuid;
   u_off uuid := gen_random_uuid();   -- supplier A, owner, deactivated
   w_main uuid;
   w_other uuid;
@@ -2076,6 +2077,55 @@ begin
   perform public.supplier_line_delete(ln_own);
   assert (select line_id from public.supplier_products where id = p_a) is null, 'removing his line leaves the product without one';
   reset role;
+
+  -- Pricing: the supplier's owner and VRPRIME's owner and admin; nobody else, the warehouse person included.
+  perform set_config('request.jwt.claims', json_build_object('sub', u_raj, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.supplier_price_set(s_a, i_bottle, null, 2.5, 18);
+  perform public.supplier_price_set(s_a, i_bottle, null, 2.75, 18);
+  perform public.supplier_price_set(s_a, null, p_a, 40, 18);
+  assert (select price from public.supplier_price_list(s_a) where id = i_bottle) = 2.75, 'a change the same day replaces the day''s price';
+  assert (select count(*) from public.supplier_prices where item_id = i_bottle) = 1, 'one price a day';
+  assert (select price = 40 and gst_pct = 18 and kind = 'product' from public.supplier_price_list(s_a) where id = p_a), 'a product''s selling price';
+  blocked := false;
+  begin
+    perform public.supplier_price_set(s_a, i_bottle, p_a, 1, 0);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'one supply or product at a time';
+  blocked := false;
+  begin
+    perform public.supplier_price_set(s_b, i_bottle, null, 1, 0);
+  exception when insufficient_privilege then blocked := true;
+  end;
+  assert blocked, 'Rajesh cannot price another supplier';
+  reset role;
+  -- An older price stays, for bills of earlier days.
+  update public.supplier_prices set from_day = from_day - 3 where item_id = i_bottle;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.supplier_price_set(s_a, i_bottle, null, 3, 12);
+  assert (select price = 3 and gst_pct = 12 and prev_price = 2.75 from public.supplier_price_list(s_a) where id = i_bottle), 'VRPRIME''s admin sets prices; the one before is kept';
+  assert (select count(*) from public.supplier_prices where supplier_id = s_a) = 3, 'VRPRIME''s admin reads the prices';
+  reset role;
+  foreach u_pick in array array[u_scan, u_oth] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u_pick, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    assert (select count(*) from public.supplier_prices) = 0, 'others read no prices';
+    blocked := false;
+    begin
+      perform count(*) from public.supplier_price_list(s_a);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'others get no price list';
+    blocked := false;
+    begin
+      perform public.supplier_price_set(s_a, i_bottle, null, 1, 0);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'others cannot set a price';
+    reset role;
+  end loop;
 
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   set local role anon;

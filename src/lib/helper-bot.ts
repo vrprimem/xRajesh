@@ -92,8 +92,8 @@ export function answer(question: string, data: BotData): BotAnswer {
   if (has(q, ["day book", "daybook", "kal ", "hisab", "hisaab", "aaya", "aya ", "maal aaya"])) {
     return { text: "Din ka pura hisaab day book me hai:", links: [{ label: "Day book kholo", href: "/supplier/daybook" }] };
   }
-  if (has(q, ["paisa", "payment", "udhaar", "udhar", "baki", "baaki", "bill", "kharcha"])) {
-    return { text: "Paisa aur bill yahan:", links: [{ label: "Money kholo", href: "/supplier/money" }] };
+  if (has(q, ["paisa", "payment", "udhaar", "udhar", "baki", "baaki", "bill", "kharcha", "price", "rate", "daam", "bhav", "margin", "profit", "munafa"])) {
+    return { text: "Rate, price aur margin yahan:", links: [{ label: "Pricing kholo", href: "/supplier/pricing" }] };
   }
   if (has(q, ["recipe", "line", "production line"])) {
     return { text: "Recipe aur production lines yahan:", links: [{ label: "Production kholo", href: "/supplier/production" }] };

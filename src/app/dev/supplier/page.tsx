@@ -32,11 +32,12 @@ import { Card, PageTitle, SectionHead, buttonClass } from "@/components/ui";
 import { PHONE_LINKS, supplierLinks } from "@/lib/supplier-nav";
 import { latestDispatch } from "@/lib/supplier";
 import { bookPick, bookRange, bookShow } from "@/lib/day-book";
-import { todayIST } from "@/lib/format";
+import { addDays, todayIST } from "@/lib/format";
 import { isLow, recipeUses } from "@/lib/supplies";
 import type { DispatchDetail, DispatchSummary, PlanRow, ProduceRow, StockRow } from "@/server/supplier-data";
 import { factorySample } from "./factory-sample";
 import { HelperBot } from "@/components/supplier/helper-bot";
+import { PricingPanel } from "@/components/supplier/pricing-panel";
 import { BIG_DETAIL, BIG_PRODUCTS, DETAIL, DISPATCH, PRODUCTS, SENT_DETAIL, SUPPLIER, pid } from "./sample";
 
 // The supplier portal's screens with fake data and no login, for checking layout at 360px, in dark mode and in print.
@@ -105,7 +106,7 @@ const PLANS: PlanRow[] = [
   ] },
 ];
 
-const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "sentdispatch", "scan", "labels", "products", "vrprime", "plan", "reset", "signin"] as const;
+const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "sentdispatch", "scan", "labels", "products", "pricing", "vrprime", "plan", "reset", "signin"] as const;
 
 const PREVIEW_HREF: Record<string, string> = {
   "/supplier": "/dev/supplier",
@@ -118,6 +119,7 @@ const PREVIEW_HREF: Record<string, string> = {
   "/supplier/daybook": "/dev/supplier?view=daybook",
   "/supplier/products": "/dev/supplier?view=products",
   "/supplier/reports": "/dev/supplier?view=vrprime",
+  "/supplier/pricing": "/dev/supplier?view=pricing",
   "/supplier/alerts": "/dev/supplier?view=plan",
 };
 
@@ -393,6 +395,21 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
         </>
       ) : null}
 
+      {view === "pricing" ? (
+        <>
+          <PageTitle title="Pricing" sub="Selling and buying prices, and what is left on each piece" />
+          <PricingPanel
+            demo
+            supplierId={SUPPLIER}
+            recipes={f.recipes}
+            cartons={Object.fromEntries(f.ready.map((r) => [r.product_id, r.units_per_carton]))}
+            rows={[
+              ...f.items.map((i, n) => ({ kind: "item" as const, id: i.id, name: i.name, unit: i.unit, active: i.active, price: n % 4 === 3 ? null : i.unit === "kg" ? 180 + n * 10 : i.unit === "litre" ? 95 : [2.4, 3.9, 0.8, 18][n % 4], gst_pct: n % 4 === 3 ? null : 18, from_day: todayIST(), prev_price: n === 0 ? 2.2 : null, prev_from: n === 0 ? addDays(todayIST(), -20) : null })),
+              ...f.ready.map((r, n) => ({ kind: "product" as const, id: r.product_id, name: r.name, unit: "pcs", active: r.active, price: n === 2 ? null : [28, 34, 0, 9][n % 4], gst_pct: n === 2 ? null : 18, from_day: todayIST(), prev_price: null, prev_from: null })),
+            ]}
+          />
+        </>
+      ) : null}
       {view === "products" ? (
         <>
           <PageTitle title="Products" sub="3 active" />
