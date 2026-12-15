@@ -8,6 +8,8 @@ import { addDays, todayIST } from "@/lib/format";
 import { StockChanges } from "@/components/supplier/stock-changes";
 import { matchesSearch } from "@/components/supplier/product-picker";
 import { quickRanges, rangeLabel } from "@/lib/day-book";
+import { stockTotals } from "@/lib/stock-totals";
+import { TotalsTiles } from "@/components/supplier/totals-tiles";
 import { familyColours, pictureFor } from "@/lib/godown-pictures";
 import { formatBoxes, formatQty, isLow, ITEM_KIND_LABEL, ITEM_KINDS, ITEM_UNITS, readNumber, removeSupplyText, staffItemName, UNIT_LABEL, UNIT_SHORT, type ItemKind, type ItemMove, type ItemStock, type ItemUnit } from "@/lib/supplies";
 import { uploadSupplierPhoto } from "@/lib/supplier-photo-upload";
@@ -151,6 +153,8 @@ export function SuppliesPanel({
           : view === "all"
             ? live
             : live.filter((i) => i.kind === view);
+  const shownIds = new Set(shown.map((i) => i.id));
+  const unitById = new Map(items.map((i) => [i.id, i.unit]));
   const views: { key: View; label: string }[] = [
     { key: "all", label: "All" },
     { key: "most", label: "Most used" },
@@ -345,6 +349,18 @@ export function SuppliesPanel({
             {q.trim() ? ` matching "${q.trim()}"` : ""}
             {view === "most" || view === "unused" ? ` · ${period}` : ""}
           </p>
+          {shown.length ? (
+            <div className="my-2">
+              <TotalsTiles
+                totals={stockTotals(
+                  moves.filter((m) => m.moved_on >= from && m.moved_on <= to && shownIds.has(m.item_id)),
+                  (id) => unitById.get(id),
+                  shown,
+                )}
+                caption={`${shown.length} ${shown.length === 1 ? "supply" : "supplies"} · ${period}`}
+              />
+            </div>
+          ) : null}
           {shown.length === 0 ? <p className="t-caption py-4">{q.trim() ? "No supply matches this search." : "Nothing here."}</p> : null}
           <ul className="divide-y divide-line-soft">
             {shown.map((i) => (

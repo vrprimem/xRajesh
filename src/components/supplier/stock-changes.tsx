@@ -5,7 +5,9 @@ import { Card, SectionHead, buttonClass } from "@/components/ui";
 import { matchesSearch } from "@/components/supplier/product-picker";
 import { quickRanges, rangeLabel } from "@/lib/day-book";
 import { addDays, formatDate, formatNumber } from "@/lib/format";
-import { formatQty, MOVE_REASON_LABEL, type ItemMove, type ItemStock, type MoveReason } from "@/lib/supplies";
+import { stockTotals } from "@/lib/stock-totals";
+import { formatQty, MOVE_REASON_LABEL, type ItemMove, type ItemStock, type ItemUnit, type MoveReason } from "@/lib/supplies";
+import { TotalsTiles } from "@/components/supplier/totals-tiles";
 
 // Stock changes, date wise (the user, 2026-12-08: "Give filters in Stock Changes Date wise selection"): pick the days
 // (shortcuts or from-to), what kind of change, and one supply; the changes come day by day, newest first, each day
@@ -48,10 +50,15 @@ export function StockChanges({ moves, items, today, nameOf }: { moves: ItemMove[
     const it = byId.get(m.item_id);
     return it ? formatQty(Math.abs(m.qty), it.unit) : formatNumber(Math.abs(m.qty));
   };
-  // One supply picked: what came in and what went out over the days shown, in its unit.
+  // What came in, went out and the net over the changes shown, per unit.
+  const unitOf = (id: string) => byId.get(id)?.unit ?? null;
   const picked = item ? byId.get(item) : undefined;
-  const cameIn = shown.filter((m) => m.qty > 0).reduce((s, m) => s + m.qty, 0);
-  const wentOut = shown.filter((m) => m.qty < 0).reduce((s, m) => s - m.qty, 0);
+  const totals = stockTotals(shown, unitOf);
+  // Totals to 2 decimals: recipe shares (a carton for 82 pieces) leave long fractions.
+  const amount = (n: number, unit: ItemUnit | null) => {
+    const r = Math.round(n * 100) / 100;
+    return unit ? formatQty(r, unit) : formatNumber(r);
+  };
 
   return (
     <Card className="g-pad flex flex-col gap-4">
@@ -107,18 +114,7 @@ export function StockChanges({ moves, items, today, nameOf }: { moves: ItemMove[
         ))}
       </div>
 
-      {picked ? (
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <p className="t-caption">Came in</p>
-            <p className="t-score mt-1 text-[26px] text-ok">+{formatQty(cameIn, picked.unit)}</p>
-          </div>
-          <div>
-            <p className="t-caption">Went out</p>
-            <p className="t-score mt-1 text-[26px] text-bad">−{formatQty(wentOut, picked.unit)}</p>
-          </div>
-        </div>
-      ) : null}
+      {totals.length ? <TotalsTiles totals={totals} caption={`${formatNumber(shown.length)} ${shown.length === 1 ? "change" : "changes"} · ${rangeLabel({ from, to }, today)}${picked ? ` · ${nameOf(picked)}` : ""}${q.trim() ? ` · "${q.trim()}"` : ""}`} /> : null}
 
       {days.length ? (
         <div className="flex flex-col gap-4">
@@ -126,8 +122,17 @@ export function StockChanges({ moves, items, today, nameOf }: { moves: ItemMove[
             <section key={day} aria-label={formatDate(day, today)}>
               <h3 className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-1.5 text-[15px] font-medium">
                 {day === today ? "Today" : day === addDays(today, -1) ? "Yesterday" : formatDate(day, today)}
-                <span className="text-[14px] font-semibold text-muted">
-                  {formatNumber(list.length)} {list.length === 1 ? "change" : "changes"}
+                <span className="text-right text-[13.5px] font-semibold tabular-nums text-muted">
+                  {stockTotals(list, unitOf).map((x) => (
+                    <span key={x.unit} className="ml-2 inline-block">
+                      {x.cameIn ? <span className="text-ok">+{amount(x.cameIn, x.unit)}</span> : null}
+                      {x.cameIn && x.wentOut ? " " : null}
+                      {x.wentOut ? <span className="text-bad">−{amount(x.wentOut, x.unit)}</span> : null}
+                    </span>
+                  ))}
+                  <span className="ml-2">
+                    · {formatNumber(list.length)} {list.length === 1 ? "change" : "changes"}
+                  </span>
                 </span>
               </h3>
               <ul className="divide-y divide-line-soft">
