@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Card, SectionHead, buttonClass } from "@/components/ui";
+import { matchesSearch } from "@/components/supplier/product-picker";
 import { quickRanges, rangeLabel } from "@/lib/day-book";
 import { addDays, formatDate, formatNumber } from "@/lib/format";
 import { formatQty, MOVE_REASON_LABEL, type ItemMove, type ItemStock, type MoveReason } from "@/lib/supplies";
@@ -25,11 +26,17 @@ export function StockChanges({ moves, items, today, nameOf }: { moves: ItemMove[
   const [kind, setKind] = useState("all");
   const [item, setItem] = useState("");
   const [more, setMore] = useState(1);
+  const [q, setQ] = useState("");
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const oldest = moves.reduce((d, m) => (m.moved_on < d ? m.moved_on : d), today);
   const ranges = [...quickRanges(today), { label: "Last year", from: addDays(today, -365), to: today }];
   const reasons = KINDS.find((k) => k.key === kind)?.reasons ?? KINDS[0]!.reasons;
-  const shown = moves.filter((m) => m.moved_on >= from && m.moved_on <= to && reasons.includes(m.reason) && (!item || m.item_id === item));
+  const found = (m: ItemMove) => {
+    if (!q.trim()) return true;
+    const it = byId.get(m.item_id);
+    return matchesSearch([it ? nameOf(it) : "", it?.name ?? "", MOVE_REASON_LABEL[m.reason], m.note ?? ""].join(" "), q);
+  };
+  const shown = moves.filter((m) => m.moved_on >= from && m.moved_on <= to && reasons.includes(m.reason) && (!item || m.item_id === item) && found(m));
   const days = useMemo(() => {
     const map = new Map<string, ItemMove[]>();
     for (const m of shown) map.set(m.moved_on, [...(map.get(m.moved_on) ?? []), m]);
@@ -49,6 +56,8 @@ export function StockChanges({ moves, items, today, nameOf }: { moves: ItemMove[
   return (
     <Card className="g-pad flex flex-col gap-4">
       <SectionHead title="Stock changes" sub={`${rangeLabel({ from, to }, today)} · ${formatNumber(shown.length)} ${shown.length === 1 ? "change" : "changes"}, day by day`} />
+
+      <input type="search" className="input w-full" placeholder="Search a supply or note: dispatch 13, purchase, count…" aria-label="Search stock changes" value={q} onChange={(e) => (setQ(e.target.value), setMore(1))} />
 
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" role="group" aria-label="Dates">
         {ranges.map((r) => (
@@ -150,7 +159,7 @@ export function StockChanges({ moves, items, today, nameOf }: { moves: ItemMove[
           ) : null}
         </div>
       ) : (
-        <p className="t-caption">No stock changes on these days{item ? " for this supply" : ""}. Pick other dates above.</p>
+        <p className="t-caption">No stock changes on these days{item ? " for this supply" : ""}{q.trim() ? " matching this search" : ""}. Pick other dates above.</p>
       )}
     </Card>
   );

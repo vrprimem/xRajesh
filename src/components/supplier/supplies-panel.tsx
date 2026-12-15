@@ -6,6 +6,8 @@ import { useToast } from "@/components/toast";
 import { Card, Chip, EmptyState, Field, SectionHead, buttonClass } from "@/components/ui";
 import { addDays, todayIST } from "@/lib/format";
 import { StockChanges } from "@/components/supplier/stock-changes";
+import { matchesSearch } from "@/components/supplier/product-picker";
+import { quickRanges, rangeLabel } from "@/lib/day-book";
 import { familyColours, pictureFor } from "@/lib/godown-pictures";
 import { formatBoxes, formatQty, isLow, ITEM_KIND_LABEL, ITEM_KINDS, ITEM_UNITS, readNumber, removeSupplyText, staffItemName, UNIT_LABEL, UNIT_SHORT, type ItemKind, type ItemMove, type ItemStock, type ItemUnit } from "@/lib/supplies";
 import { uploadSupplierPhoto } from "@/lib/supplier-photo-upload";
@@ -39,12 +41,23 @@ const formOf = (i: ItemStock): Form => ({
 type View = "all" | "most" | "unused" | "low" | ItemKind;
 const chip = (on: boolean) => `flex h-9 shrink-0 items-center rounded-full border px-3.5 text-[13.5px] font-medium focus-ring ${on ? "border-ink bg-ink text-canvas" : "border-frame bg-surface text-ink"}`;
 
+/** How much of each supply production used from one day to another (both included). */
+export function usedBetween(moves: ItemMove[], from: string, to: string): Record<string, number> {
+  const used: Record<string, number> = {};
+  for (const m of moves) if (m.reason === "production" && m.qty < 0 && m.moved_on >= from && m.moved_on <= to) used[m.item_id] = (used[m.item_id] ?? 0) - m.qty;
+  return used;
+}
+
 /** How much of each supply production used over the last 7 days (today included). */
 export function usedLastWeek(moves: ItemMove[], today: string): Record<string, number> {
-  const from = addDays(today, -6);
-  const used: Record<string, number> = {};
-  for (const m of moves) if (m.reason === "production" && m.qty < 0 && m.moved_on >= from && m.moved_on <= today) used[m.item_id] = (used[m.item_id] ?? 0) - m.qty;
-  return used;
+  return usedBetween(moves, addDays(today, -6), today);
+}
+
+/** A supply matches a search by its name or any of its simple names. */
+export function supplyMatches(i: Pick<ItemStock, "name" | "simple_name" | "simple_name_hi" | "simple_name_mr" | "kind">, q: string): boolean {
+  if (!q.trim()) return true;
+  const words = [i.name, i.simple_name, i.simple_name_hi, i.simple_name_mr, ITEM_KIND_LABEL[i.kind]].filter(Boolean).join(" ");
+  return matchesSearch(words, q);
 }
 
 /**
@@ -118,8 +131,14 @@ export function SuppliesPanel({
   const [countError, setCountError] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [view, setView] = useState<View>("all");
-  const used = useMemo(() => usedLastWeek(moves, todayIST()), [moves]);
-  const live = items.filter((i) => showAll || i.active);
+  const today = todayIST();
+  const [q, setQ] = useState("");
+  const [from, setFrom] = useState(addDays(today, -6));
+  const [to, setTo] = useState(today);
+  const used = useMemo(() => usedBetween(moves, from, to), [moves, from, to]);
+  const period = rangeLabel({ from, to }, today);
+  const oldest = moves.reduce((d, m) => (m.moved_on < d ? m.moved_on : d), addDays(today, -365));
+  const live = items.filter((i) => (showAll || i.active) && supplyMatches(i, q));
   const low = live.filter(isLow);
   const kinds = ITEM_KINDS.filter((k) => live.some((i) => i.kind === k));
   const shown =
@@ -134,8 +153,8 @@ export function SuppliesPanel({
             : live.filter((i) => i.kind === view);
   const views: { key: View; label: string }[] = [
     { key: "all", label: "All" },
-    { key: "most", label: "Most used · 7 days" },
-    { key: "unused", label: "Not used · 7 days" },
+    { key: "most", label: "Most used" },
+    { key: "unused", label: "Not used" },
     { key: "low", label: `Low${low.length ? ` (${low.length})` : ""}` },
     ...kinds.map((k) => ({ key: k as View, label: ITEM_KIND_LABEL[k] })),
   ];
@@ -291,6 +310,29 @@ export function SuppliesPanel({
               ) : undefined
             }
           />
+          <input type="search" className="input mb-3 w-full" placeholder="Search a supply: bottle, trigger, DMDM…" aria-label="Search supplies" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="mb-3 rounded-xl border border-line-soft p-3">
+            <p className="mb-2 text-[14px] font-semibold">
+              Usage dates <span className="font-normal text-muted">· {period}</span>
+            </p>
+            <div className="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]" role="group" aria-label="Usage dates">
+              {quickRanges(today).map((r) => (
+                <button key={r.label} type="button" aria-pressed={r.from === from && r.to === to} onClick={() => (setFrom(r.from), setTo(r.to))} className={chip(r.from === from && r.to === to)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <label className="flex min-w-[9.5rem] flex-1 flex-col gap-1 text-[14px] font-semibold min-[520px]:max-w-[12rem]">
+                From
+                <input type="date" value={from} min={oldest} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="input" />
+              </label>
+              <label className="flex min-w-[9.5rem] flex-1 flex-col gap-1 text-[14px] font-semibold min-[520px]:max-w-[12rem]">
+                To
+                <input type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} className="input" />
+              </label>
+            </div>
+          </div>
           <div className="mb-1 flex flex-wrap gap-2" role="group" aria-label="Filter supplies">
             {views.map((v) => (
               <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)} className={chip(view === v.key)}>
@@ -298,7 +340,12 @@ export function SuppliesPanel({
               </button>
             ))}
           </div>
-          {shown.length === 0 ? <p className="t-caption py-4">Nothing here.</p> : null}
+          <p className="t-caption mb-1">
+            {shown.length} {shown.length === 1 ? "supply" : "supplies"}
+            {q.trim() ? ` matching "${q.trim()}"` : ""}
+            {view === "most" || view === "unused" ? ` · ${period}` : ""}
+          </p>
+          {shown.length === 0 ? <p className="t-caption py-4">{q.trim() ? "No supply matches this search." : "Nothing here."}</p> : null}
           <ul className="divide-y divide-line-soft">
             {shown.map((i) => (
               <li key={i.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 ${i.active ? "" : "opacity-60"}`}>
@@ -311,7 +358,10 @@ export function SuppliesPanel({
                     {isLow(i) ? <Chip tone="bad">Low</Chip> : null}
                     {i.active ? null : <span className="font-normal text-muted">not in use</span>}
                   </p>
-                  {view === "most" ? <p className="t-caption tabular-nums">used {formatQty(used[i.id], i.unit)} this week{daysLeft[i.id] != null ? ` · lasts ${Math.max(0, Math.floor(daysLeft[i.id] as number))} days` : ""}</p> : null}
+                  <p className="t-caption tabular-nums">
+                    {used[i.id] ? `used ${formatQty(used[i.id], i.unit)} · ${period}` : `not used · ${period}`}
+                    {daysLeft[i.id] != null ? ` · lasts ${Math.max(0, Math.floor(daysLeft[i.id] as number))} days` : ""}
+                  </p>
                 </div>
                 <div className="text-right">
                   <p className="text-[17px] font-semibold tabular-nums">{formatBoxes(i.on_hand, i.unit, i.box_qty)}</p>
