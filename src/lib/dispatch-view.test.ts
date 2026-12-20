@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrivalOf, cartonRanges, labelGroups, labelParts, labelsToDownload, loadedKg, nextStep, partSummary, plannedKg, productCartons, stageOf, type ListCarton, type ListDispatch } from "./dispatch-view.ts";
+import { arrivalOf, cartonRanges, labelGroups, labelParts, labelsToDownload, loadedKg, nextStep, partSummary, plannedKg, productCartons, splitLines, stageOf, type ListCarton, type ListDispatch } from "./dispatch-view.ts";
 
 const carton = (over: Partial<ListCarton> = {}): ListCarton => ({ product_id: "kc", carton_type: "H", status: "issued", units: 24, void_reason: null, inbound_status: null, inbound_at: null, ...over });
 
@@ -60,9 +60,38 @@ test("a dispatch's products: a product on two lines counted once, most cartons f
       { product_id: "kc", product: "Kitchen Cleaner", carton_type: "T", cartons: 2, weight_per_carton: 6.2 },
     ]),
     [
-      { product_id: "kc", product: "Kitchen Cleaner", cartons: 6, kg: 46.4, unweighed: 0 },
-      { product_id: "rr", product: "Rat Repellent", cartons: 5, kg: 0, unweighed: 5 },
+      { product_id: "kc", product: "Kitchen Cleaner", cartons: 6, units: null, twice: false, kg: 46.4, unweighed: 0 },
+      { product_id: "rr", product: "Rat Repellent", cartons: 5, units: null, twice: false, kg: 0, unweighed: 5 },
     ],
+  );
+  // The same product with other pieces stays two rows.
+  assert.deepEqual(
+    productCartons([
+      { product_id: "rat", product: "Rat 100ml", carton_type: "H", units_per_carton: 60, cartons: 40, weight_per_carton: 15 },
+      { product_id: "rat", product: "Rat 100ml", carton_type: "H", units_per_carton: 80, cartons: 21, weight_per_carton: 20.5 },
+    ]).map((p) => [p.units, p.cartons, p.kg, p.twice]),
+    [[60, 40, 600, true], [80, 21, 430.5, true]],
+  );
+});
+
+test("a line split by the pieces and weight its cartons go out with", () => {
+  const line = { product_id: "rat", product: "Rat 100ml", carton_type: "H" as const, units_per_carton: 60, cartons: 61, weight_per_carton: 15 };
+  const c = (units: number, weight: number | null, over: Partial<{ status: "issued" | "loaded" | "void"; void_reason: string | null }> = {}) => ({
+    product_id: "rat", carton_type: "H" as const, units, weight_per_carton: weight, status: "issued" as const, void_reason: null, ...over,
+  });
+  const moved = Array.from({ length: 21 }, () => c(80, 20.5));
+  assert.deepEqual(
+    splitLines([line], moved, []).map((l) => [l.units_per_carton, l.cartons, l.weight_per_carton, l.main]),
+    [[60, 40, 15, true], [80, 21, 20.5, false]],
+    "21 labelled cartons of 80, the other 40 still at the line's own 60",
+  );
+  const asked = Array.from({ length: 21 }, () => ({ product_id: "rat", carton_type: "H" as const, units: 80, weight: 20.5 }));
+  assert.deepEqual(splitLines([line], [], asked).map((l) => [l.units_per_carton, l.cartons]), [[60, 40], [80, 21]], "labels still asked for count the same");
+  assert.deepEqual(splitLines([line], [c(60, 15), c(60, null)], []), [{ ...line, main: true }], "one kind of carton: the line as it is");
+  assert.deepEqual(
+    splitLines([line], [c(80, 20.5, { status: "void", void_reason: "pieces changed" })], []),
+    [{ ...line, main: true }],
+    "a label replaced by a new one does not count",
   );
 });
 

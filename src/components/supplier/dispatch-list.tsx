@@ -119,9 +119,11 @@ function DispatchCard({ d, base, who, photos, warehouse, today }: CardProps) {
       {d.lines.length ? (
         <ul className="flex flex-col gap-2 border-t border-line-soft pt-3">
           {productCartons(d.lines).map((p) => (
-            <li key={p.product_id} className="flex items-center justify-between gap-3 text-[15px]">
+            <li key={`${p.product_id}-${p.units ?? ""}`} className="flex items-center justify-between gap-3 text-[15px]">
               <WithPhoto src={photos[p.product_id]} name={p.product} size={36}>
                 <span className="font-semibold">{p.product}</span>
+                {/* The same product with other pieces: say which row is which. */}
+                {p.twice && p.units ? <span className="block text-[14px] font-normal text-muted">{formatNumber(p.units)} pieces a carton</span> : null}
               </WithPhoto>
               <span className="shrink-0 text-right tabular-nums">
                 {formatNumber(p.cartons)} {noun(p.cartons, "carton")}

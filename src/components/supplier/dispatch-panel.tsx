@@ -379,7 +379,7 @@ export function DispatchPanel({
             {lines.map((l) => {
               const kg = plannedKg([l]);
               return (
-                <tr key={`${l.product_id}-${l.carton_type}`}>
+                <tr key={`${l.product_id}-${l.carton_type}-${l.units_per_carton}-${l.weight_per_carton ?? ""}`}>
                   <th scope="row" className="py-2 text-left font-semibold">
                     <WithPhoto src={photos[l.product_id]} name={l.product}>
                       <span className="block">{l.product}</span>

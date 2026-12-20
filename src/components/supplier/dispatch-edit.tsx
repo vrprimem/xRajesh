@@ -9,8 +9,9 @@ import { addDispatchProducts } from "@/server/actions/supplier";
 import type { LineRow, ProductRow } from "@/server/supplier-data";
 
 /**
- * More products for a dispatch still being loaded: a product that was missed, or more cartons of one on it (those keep
- * its line's pieces and weight, as its labels show). Their labels are made by the inventory software as usual.
+ * More products for a dispatch still being loaded: a product that was missed, or more cartons of one on it, with its
+ * line's pieces and weight or with other pieces (those get their own labels). Their labels are made by the inventory
+ * software as usual.
  */
 export function AddProducts({ dispatchId, products, lines, photos }: { dispatchId: string; products: ProductRow[]; lines: LineRow[]; photos: Record<string, string> }) {
   const router = useRouter();
@@ -20,10 +21,13 @@ export function AddProducts({ dispatchId, products, lines, photos }: { dispatchI
   const [problem, setProblem] = useState("");
   const active = products.filter((p) => p.active);
   const existing = new Map<string, OnDispatch>();
+  // A product's pieces and weight on the dispatch are its line's own (`main`); rows of other pieces add their cartons.
   for (const l of lines) {
     const on = existing.get(l.product_id);
-    if (on) on.cartons += l.cartons;
-    else existing.set(l.product_id, { cartons: l.cartons, units: l.units_per_carton, weight: l.weight_per_carton });
+    if (on) {
+      on.cartons += l.cartons;
+      if (l.main !== false) Object.assign(on, { units: l.units_per_carton, weight: l.weight_per_carton });
+    } else existing.set(l.product_id, { cartons: l.cartons, units: l.units_per_carton, weight: l.weight_per_carton });
   }
   if (!active.length) return null;
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { parseForecast, type Forecast } from "@/lib/forecast";
 import { todayIST } from "@/lib/format";
+import { splitLines } from "@/lib/dispatch-view";
 import { PHOTO_FILE, photoSrc } from "@/lib/photos";
 import { logError } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
@@ -59,7 +60,8 @@ export type DispatchRow = {
   /** Why the last try to get labels stopped, if it did. */
   labels_error: string | null;
 };
-export type LineRow = { product_id: string; product: string; carton_type: CartonType; units_per_carton: number; cartons: number; weight_per_carton: number | null };
+/** A row of a dispatch's plan: a line, or part of one when some of its cartons hold other pieces (`main`: the line's own). */
+export type LineRow = { product_id: string; product: string; carton_type: CartonType; units_per_carton: number; cartons: number; weight_per_carton: number | null; main?: boolean };
 export type CartonRow = {
   id: string;
   product_id: string;
@@ -227,7 +229,12 @@ export type CartonCount = {
   inbound_at: string | null;
   weight_per_carton: number | null;
 };
-export type DispatchSummary = DispatchRow & { lines: { product_id: string; product: string; carton_type: CartonType; cartons: number; weight_per_carton: number | null }[]; cartons: CartonCount[] };
+export type DispatchSummary = DispatchRow & {
+  lines: { product_id: string; product: string; carton_type: CartonType; units_per_carton: number; cartons: number; weight_per_carton: number | null; main?: boolean }[];
+  cartons: CartonCount[];
+};
+/** A label still to be made by the inventory software, with its own pieces and weight. */
+type LabelAsked = { dispatch_id: string; product_id: string; carton_type: CartonType; units: number; weight: number | null };
 
 /** The newest dispatches with what is needed for their counts, their products, and how their cartons arrived. */
 export async function loadDispatches(supplierId: string, limit = 40): Promise<DispatchSummary[]> {
@@ -241,18 +248,24 @@ export async function loadDispatches(supplierId: string, limit = 40): Promise<Di
   const rows = soft("dispatches", error, data as DispatchRow[] | null, []);
   if (!rows.length) return [];
   const ids = rows.map((d) => d.id);
-  const [lines, cartons, products] = await Promise.all([
-    db.from("supplier_dispatch_lines").select("dispatch_id, product_id, carton_type, cartons, weight_per_carton").in("dispatch_id", ids).limit(10000),
+  const [lines, cartons, products, requests] = await Promise.all([
+    db.from("supplier_dispatch_lines").select("dispatch_id, product_id, carton_type, units_per_carton, cartons, weight_per_carton").in("dispatch_id", ids).limit(10000),
     db.from("supplier_cartons").select("dispatch_id, product_id, carton_type, status, units, void_reason, inbound_status, inbound_at, weight_per_carton").in("dispatch_id", ids).limit(100000),
     db.from("supplier_products").select("id, name").eq("supplier_id", supplierId).limit(5000),
+    db.from("supplier_label_requests").select("dispatch_id, product_id, carton_type, units, weight").in("dispatch_id", ids).is("done_carton", null).limit(20000),
   ]);
   const names = new Map(((products.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
-  const lineRows = soft("dispatch lines", lines.error, lines.data as { dispatch_id: string; product_id: string; carton_type: CartonType; cartons: number; weight_per_carton: number | null }[] | null, []).map((l) => ({
+  const lineRows = soft("dispatch lines", lines.error, lines.data as { dispatch_id: string; product_id: string; carton_type: CartonType; units_per_carton: number; cartons: number; weight_per_carton: number | null }[] | null, []).map((l) => ({
     ...l,
     product: names.get(l.product_id) ?? "Unknown product",
   }));
   const cartonRows = soft("cartons", cartons.error, cartons.data as CartonCount[] | null, []);
-  return rows.map((d) => ({ ...d, lines: lineRows.filter((l) => l.dispatch_id === d.id), cartons: cartonRows.filter((c) => c.dispatch_id === d.id) }));
+  const asked = soft("label requests", requests.error, requests.data as LabelAsked[] | null, []);
+  return rows.map((d) => {
+    const own = cartonRows.filter((c) => c.dispatch_id === d.id);
+    // A product with cartons of other pieces shows as a row for each.
+    return { ...d, lines: splitLines(lineRows.filter((l) => l.dispatch_id === d.id), own, asked.filter((r) => r.dispatch_id === d.id)), cartons: own };
+  });
 }
 
 /** The barcode pictures of these labels, as the inventory software sent them (only the labels page needs them). */
@@ -275,10 +288,11 @@ export async function loadDispatch(id: string): Promise<DispatchDetail | null> {
     .maybeSingle();
   if (!dispatch) return null;
   const d = dispatch as DispatchRow;
-  const [lines, cartons, products] = await Promise.all([
+  const [lines, cartons, products, requests] = await Promise.all([
     db.from("supplier_dispatch_lines").select("product_id, carton_type, units_per_carton, cartons, weight_per_carton").eq("dispatch_id", id).limit(1000),
     db.from("supplier_cartons").select("id, product_id, carton_type, units, carton_no, barcode, status, loaded_at, void_reason, inbound_status, weight_per_carton").eq("dispatch_id", id).order("carton_no").limit(20000),
     db.from("supplier_products").select("id, name").eq("supplier_id", d.supplier_id).limit(5000),
+    db.from("supplier_label_requests").select("dispatch_id, product_id, carton_type, units, weight").eq("dispatch_id", id).is("done_carton", null).limit(20000),
   ]);
   const names = new Map<string, string>(((products.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const name = (pid: string) => names.get(pid) ?? "Unknown product";
@@ -287,10 +301,13 @@ export async function loadDispatch(id: string): Promise<DispatchDetail | null> {
     const signed = await db.storage.from("supplier-photos").createSignedUrl(d.vehicle_photo_path, 3600);
     photoUrl = signed.data?.signedUrl ?? null;
   }
+  const cartonRows = soft("cartons", cartons.error, cartons.data as Omit<CartonRow, "product">[] | null, []).map((c) => ({ ...c, product: name(c.product_id) }));
+  const lineRows = soft("dispatch lines", lines.error, lines.data as Omit<LineRow, "product" | "main">[] | null, []).map((l) => ({ ...l, product: name(l.product_id) })).sort((a, b) => a.product.localeCompare(b.product));
   return {
     dispatch: d,
-    lines: soft("dispatch lines", lines.error, lines.data as Omit<LineRow, "product">[] | null, []).map((l) => ({ ...l, product: name(l.product_id) })).sort((a, b) => a.product.localeCompare(b.product)),
-    cartons: soft("cartons", cartons.error, cartons.data as Omit<CartonRow, "product">[] | null, []).map((c) => ({ ...c, product: name(c.product_id) })),
+    // A product with cartons of other pieces shows as a row for each.
+    lines: splitLines(lineRows, cartonRows, soft("label requests", requests.error, requests.data as LabelAsked[] | null, [])),
+    cartons: cartonRows,
     photoUrl,
   };
 }

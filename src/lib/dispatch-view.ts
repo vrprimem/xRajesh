@@ -113,18 +113,76 @@ export function loadedKg(cartons: { status: "issued" | "loaded" | "void"; weight
   return { kg: tenth(kg), unweighed };
 }
 
-/** A dispatch's products, their cartons and weight (a product on two lines counted once), most cartons first. */
-export function productCartons(lines: (ListLine & { weight_per_carton?: number | null })[]): ({ product_id: string; product: string; cartons: number } & Kg)[] {
-  const by = new Map<string, { product_id: string; product: string; cartons: number } & Kg>();
+/**
+ * A dispatch's products, their cartons and weight, most cartons first: a product on two lines with the same pieces is
+ * counted once; with other pieces (`units_per_carton`) it stays two rows, and `twice` says so.
+ */
+export function productCartons(lines: (ListLine & { units_per_carton?: number; weight_per_carton?: number | null })[]): ({ product_id: string; product: string; cartons: number; units: number | null; twice: boolean } & Kg)[] {
+  const by = new Map<string, { product_id: string; product: string; cartons: number; units: number | null; twice: boolean } & Kg>();
   for (const l of lines) {
-    const p = by.get(l.product_id) ?? { product_id: l.product_id, product: l.product, cartons: 0, kg: 0, unweighed: 0 };
+    const key = `${l.product_id}:${l.units_per_carton ?? ""}`;
+    const p = by.get(key) ?? { product_id: l.product_id, product: l.product, cartons: 0, units: l.units_per_carton ?? null, twice: false, kg: 0, unweighed: 0 };
     const w = plannedKg([l]);
     p.cartons += l.cartons;
     p.kg = tenth(p.kg + w.kg);
     p.unweighed += w.unweighed;
-    by.set(l.product_id, p);
+    by.set(key, p);
   }
-  return [...by.values()].sort((a, b) => b.cartons - a.cartons || a.product.localeCompare(b.product));
+  const rows = [...by.values()];
+  for (const r of rows) r.twice = rows.some((x) => x !== r && x.product_id === r.product_id);
+  return rows.sort((a, b) => b.cartons - a.cartons || a.product.localeCompare(b.product) || (b.units ?? 0) - (a.units ?? 0));
+}
+
+/** Labels replaced by a new one: not counted among a line's cartons (as the database counts them). */
+const REPLACED = new Set(["reprinted", "pieces changed", "weight changed"]);
+
+/**
+ * A dispatch line split by the pieces and weight its cartons go out with. A line is all cartons of a product; most
+ * carry the line's own pieces and weight, but some can hold other pieces (added as the same product again, or changed
+ * on the dispatch). Each count of pieces and weight becomes its own row: the labels made, the labels still asked for
+ * (`requests`), and the rest at the line's own. `main` marks the line's own row. One kind of carton: the line as it is.
+ */
+export function splitLines<
+  L extends { product_id: string; carton_type: CartonType; units_per_carton: number; cartons: number; weight_per_carton: number | null },
+>(
+  lines: L[],
+  cartons: { product_id: string; carton_type: CartonType; units: number; status: "issued" | "loaded" | "void"; void_reason: string | null; weight_per_carton?: number | null }[],
+  requests: { product_id: string; carton_type: CartonType; units: number; weight: number | null }[],
+): (L & { main: boolean })[] {
+  const num = (w: number | string | null | undefined) => (w === null || w === undefined || w === "" ? null : Number(w));
+  const out: (L & { main: boolean })[] = [];
+  for (const l of lines) {
+    const own = num(l.weight_per_carton);
+    const keyOf = (units: number, weight: number | null) => `${units}|${weight ?? (units === l.units_per_carton ? own : null) ?? ""}`;
+    const mainKey = keyOf(l.units_per_carton, own);
+    const groups = new Map<string, { units: number; weight: number | null; cartons: number }>();
+    const add = (units: number, weight: number | null, n: number) => {
+      const k = keyOf(units, weight);
+      const g = groups.get(k) ?? { units, weight: weight ?? (units === l.units_per_carton ? own : null), cartons: 0 };
+      g.cartons += n;
+      groups.set(k, g);
+    };
+    let counted = 0;
+    for (const c of cartons) {
+      if (c.product_id !== l.product_id || c.carton_type !== l.carton_type) continue;
+      if (c.status === "void" && c.void_reason && REPLACED.has(c.void_reason)) continue;
+      add(c.units, num(c.weight_per_carton), 1);
+      counted++;
+    }
+    for (const r of requests) {
+      if (r.product_id !== l.product_id || r.carton_type !== l.carton_type) continue;
+      add(r.units, num(r.weight), 1);
+      counted++;
+    }
+    if (l.cartons > counted) add(l.units_per_carton, own, l.cartons - counted);
+    if (groups.size <= 1 && (groups.size === 0 || groups.has(mainKey))) {
+      out.push({ ...l, main: true });
+      continue;
+    }
+    const rows = [...groups.entries()].map(([k, g]) => ({ ...l, units_per_carton: g.units, weight_per_carton: g.weight, cartons: g.cartons, main: k === mainKey }));
+    out.push(...rows.sort((a, b) => Number(b.main) - Number(a.main) || b.units_per_carton - a.units_per_carton));
+  }
+  return out;
 }
 
 type GroupLabel = { product_id: string; product: string; status: "issued" | "loaded" | "void"; carton_no: number; inbound_status: "received" | "rejected" | null };

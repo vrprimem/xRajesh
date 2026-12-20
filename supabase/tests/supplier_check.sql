@@ -1721,12 +1721,60 @@ begin
   assert n = 1 and (select carton_no from public.supplier_cartons where barcode = '1049000000000003') = 3, 'an added carton''s label takes the next number';
   perform public.supplier_labels_done(d_x, null);
   set local role authenticated;
+  -- The same product again with other pieces: more cartons of its line, each with a label request for its pieces and weight.
+  n := public.supplier_dispatch_add_lines(d_x, jsonb_build_array(jsonb_build_object('product_id', p_a, 'cartons', 2, 'units_per_carton', 10, 'weight_per_carton', 4.5)));
+  assert n = 2, 'two cartons of other pieces added';
+  reset role;
+  assert (select cartons = 5 and units_per_carton = 20 from public.supplier_dispatch_lines where dispatch_id = d_x and product_id = p_a), 'they join the product''s line, which keeps its pieces';
+  assert (select count(*) from public.supplier_label_requests where dispatch_id = d_x and product_id = p_a and units = 10 and weight = 4.5 and done_carton is null) = 2,
+    'each gets a label request with its own pieces and weight';
+  assert (select n.need from private.supplier_labels_needed(d_x) n where n.product_id = p_a and n.units = 10) = 2
+     and (select n.need from private.supplier_labels_needed(d_x) n where n.product_id = p_a and n.units = 20) = 1,
+    'their two labels are needed with 10 pieces; with 20, still only the one added before';
+  set local role authenticated;
   blocked := false;
   begin
-    perform public.supplier_dispatch_add_lines(d_x, jsonb_build_array(jsonb_build_object('product_id', p_a, 'cartons', 1, 'units_per_carton', 10)));
+    perform public.supplier_dispatch_add_lines(d_x, jsonb_build_array(jsonb_build_object('product_id', p_a, 'cartons', 1, 'units_per_carton', 10, 'weight_per_carton', 5)));
   exception when invalid_parameter_value then blocked := true;
   end;
-  assert blocked, 'a product on the dispatch cannot come again with other pieces';
+  assert blocked, 'the same other pieces cannot come with another weight';
+  blocked := false;
+  begin
+    perform public.supplier_dispatch_add_lines(d_x, jsonb_build_array(jsonb_build_object('product_id', p_a, 'cartons', 1, 'units_per_carton', 20, 'weight_per_carton', 9)));
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'the line''s own pieces cannot come with another weight';
+  -- A new dispatch with a product twice: the first pieces are its line's, the others are label requests.
+  dd := public.supplier_dispatch_create(s_a, current_date + 3, 'twice check', jsonb_build_array(
+    jsonb_build_object('product_id', p_a, 'cartons', 2),
+    jsonb_build_object('product_id', p_a2, 'cartons', 1),
+    jsonb_build_object('product_id', p_a, 'cartons', 3, 'units_per_carton', 10, 'weight_per_carton', 4.5)));
+  reset role;
+  assert (select cartons = 5 and units_per_carton = 20 from public.supplier_dispatch_lines where dispatch_id = dd and product_id = p_a), 'one line of five cartons with the first pieces';
+  res := public.supplier_labels_claim(dd);
+  assert (select (l->>'need')::int = 2 from jsonb_array_elements(res->'lines') l where l->>'product_id' = p_a::text and (l->>'units')::int = 20)
+     and (select (l->>'need')::int = 3 and (l->>'weight')::numeric = 4.5 from jsonb_array_elements(res->'lines') l where l->>'product_id' = p_a::text and (l->>'units')::int = 10),
+    'the inventory software is asked for 2 labels of 20 pieces and 3 of 10 pieces at 4.5 kg: ' || res::text;
+  n := public.supplier_labels_save(dd, jsonb_build_array(
+    jsonb_build_object('product_id', p_a, 'carton_type', 'H', 'units', 10, 'serial', '1049000000000091', 'svg', null),
+    jsonb_build_object('product_id', p_a, 'carton_type', 'H', 'units', 20, 'serial', '1049000000000092', 'svg', null)));
+  assert n = 2 and (select weight_per_carton from public.supplier_cartons where barcode = '1049000000000091') = 4.5
+     and (select weight_per_carton from public.supplier_cartons where barcode = '1049000000000092') = 8.46,
+    'each label takes its own pieces and weight';
+  perform public.supplier_labels_done(dd, null);
+  set local role authenticated;
+  blocked := false;
+  begin
+    perform public.supplier_dispatch_create(s_a, current_date + 3, 'twice bad', jsonb_build_array(
+      jsonb_build_object('product_id', p_a, 'cartons', 2, 'units_per_carton', 10, 'weight_per_carton', 4),
+      jsonb_build_object('product_id', p_a, 'cartons', 3, 'units_per_carton', 10, 'weight_per_carton', 4.5)));
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a new dispatch cannot have the same pieces of a product at two weights';
+  -- That dispatch was only for this check: the checks below expect d_x to be the newest.
+  reset role;
+  delete from public.supplier_dispatches where id = dd;
+  set local role authenticated;
   blocked := false;
   begin
     perform public.supplier_dispatch_add_lines(d_x, jsonb_build_array(jsonb_build_object('product_id', (select id from public.supplier_products where supplier_id = s_a and name = 'SP Unlinked'), 'cartons', 1)));

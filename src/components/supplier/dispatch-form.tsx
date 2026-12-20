@@ -13,7 +13,7 @@ import type { ProductRow } from "@/server/supplier-data";
 
 /** One line of the form. `weightSet`: the weight was typed in, so it no longer follows the pieces. */
 export type Line = { key: number; product_id: string; cartons: string; units: string; weight: string; weightSet: boolean };
-/** A product already on the dispatch: more cartons of it go out with its line's pieces and weight. */
+/** A product already on the dispatch: its cartons, and its line's pieces and weight. More of the same pieces join it. */
 export type OnDispatch = { cartons: number; units: number; weight: number | null };
 export type CleanLine = { product_id: string; cartons: number; units_per_carton: number; weight_per_carton?: number };
 
@@ -45,22 +45,28 @@ export function checkLines(lines: Line[], existing?: Map<string, OnDispatch>): {
   if (clean.some((l) => !Number.isInteger(l.cartons) || l.cartons < 1)) return { problem: "Every line needs a number of cartons, from 1." };
   if (clean.some((l) => !(l.units_per_carton >= 1 && l.units_per_carton <= 100000))) return { problem: "Every line needs its pieces per carton, a whole number from 1." };
   if (clean.some((l) => l.weight_per_carton !== undefined && !(l.weight_per_carton > 0 && l.weight_per_carton <= 1000))) return { problem: "A carton weight is in kg, above 0, for example 8.5. Or leave it empty." };
-  const seen = new Map<string, string>();
+  // A product may come twice with other pieces (each gets its own labels), but the same pieces go with one weight:
+  // labels are made by product and pieces.
+  const weightOf = new Map<string, string>();
   for (const l of clean) {
-    const what = `${l.units_per_carton}:${l.weight_per_carton ?? ""}`;
-    if (seen.has(l.product_id) && seen.get(l.product_id) !== what) return { problem: "A product is on two lines with other pieces or weight. Keep one line; change single cartons on the dispatch page once the labels are made." };
-    seen.set(l.product_id, what);
+    const key = `${l.product_id}:${l.units_per_carton}`;
+    const w = l.weight_per_carton === undefined ? "" : String(l.weight_per_carton);
+    if (weightOf.has(key) && weightOf.get(key) !== w) return { problem: "A product is on two lines with the same pieces but another weight. The same pieces go with one weight: make it one line, or change the pieces." };
+    weightOf.set(key, w);
     const on = existing?.get(l.product_id);
-    if (on && on.units !== l.units_per_carton) return { problem: `A product already on this dispatch is added with ${on.units} pieces a carton, as its labels show.` };
+    if (on && on.units === l.units_per_carton && on.weight && l.weight_per_carton !== undefined && Number(on.weight) !== l.weight_per_carton) {
+      return { problem: `A product already on this dispatch has ${on.units} pieces a carton at ${on.weight} kg. Add those pieces at ${on.weight} kg, or other pieces with their own weight.` };
+    }
   }
   return { clean };
 }
 
 /**
- * The products of a dispatch, one line each: product, cartons, pieces per carton and carton weight (the product's,
+ * The products of a dispatch, a line each: product, cartons, pieces per carton and carton weight (the product's,
  * unless the boxes hold a different count or weigh differently this time: the weight follows the pieces until one is
- * typed in), with the totals. `existing`: products already on the dispatch, whose pieces and weight are fixed to their
- * line's.
+ * typed in), with the totals. The same product can come again on its own line when some cartons hold other pieces
+ * ("Same product, other pieces"). `existing`: products already on the dispatch; their line's pieces and weight are filled
+ * in, and other pieces make their own labels.
  */
 export function LinesEditor({
   products,
@@ -136,7 +142,7 @@ export function LinesEditor({
               </label>
               <label className="flex flex-col gap-1 text-[14px] text-muted">
                 Pieces per carton
-                <input className="input" inputMode="numeric" aria-label={`Pieces per carton, line ${i + 1}`} value={l.units} disabled={Boolean(on)} onChange={(e) => setPieces(l, e.target.value.replace(/\D/g, ""))} />
+                <input className="input" inputMode="numeric" aria-label={`Pieces per carton, line ${i + 1}`} value={l.units} onChange={(e) => setPieces(l, e.target.value.replace(/\D/g, ""))} />
               </label>
               <label className="flex flex-col gap-1 text-[14px] text-muted">
                 Carton weight (kg)
@@ -146,7 +152,6 @@ export function LinesEditor({
                   placeholder="e.g. 8.5"
                   aria-label={`Carton weight in kg, line ${i + 1}`}
                   value={l.weight}
-                  disabled={Boolean(on)}
                   onChange={(e) => set(l.key, { weight: e.target.value.replace(/[^\d.,]/g, ""), weightSet: true })}
                 />
               </label>
@@ -155,10 +160,23 @@ export function LinesEditor({
               </button>
               {on ? (
                 <p className="t-caption col-span-full">
-                  Already on this dispatch: {formatNumber(on.cartons)} {noun(on.cartons, "carton")}. These cartons are added to them, with the same {on.units} pieces
-                  {on.weight ? ` and ${formatNumber(on.weight)} kg` : ""} on their labels.
+                  Already on this dispatch: {formatNumber(on.cartons)} {noun(on.cartons, "carton")} with {on.units} pieces
+                  {on.weight ? ` at ${formatNumber(on.weight)} kg` : ""}.{" "}
+                  {pieces === on.units ? "These cartons join them." : `These ${pieces > 0 ? pieces : "other"} pieces get labels of their own.`}
                 </p>
               ) : null}
+              {/* Some cartons of this product hold another count this time: the same product again, on a line of its own. */}
+              <button
+                type="button"
+                onClick={() => {
+                  const k = Math.max(0, ...lines.map((x) => x.key)) + 1;
+                  const at = lines.findIndex((x) => x.key === l.key);
+                  onChange([...lines.slice(0, at + 1), { ...l, key: k, cartons: "", weightSet: false }, ...lines.slice(at + 1)]);
+                }}
+                className={buttonClass("ghost", "col-span-full justify-self-start text-[14px]")}
+              >
+                + Same product, other pieces
+              </button>
               {p && Number.isInteger(n) && n > 0 && pieces > 0 ? (
                 <p className="t-caption col-span-full">
                   {formatNumber(n * pieces)} {noun(n * pieces, "unit")}
