@@ -5,7 +5,7 @@ import { useToast } from "@/components/toast";
 import { Card, buttonClass } from "@/components/ui";
 import { formatDate } from "@/lib/format";
 import { BillProducts } from "@/components/supplier/bill-products";
-import { BILL_FIELDS, billAs, billLines, detailsMissing, gstinState, gstinStatus, inr, invoiceSums, readyToBill, type BillDetails, type BillGroup, type Invoice, type ProductBill } from "@/lib/invoice";
+import { BILL_FIELDS, billAs, billLines, priceWithGst, detailsMissing, gstinState, gstinStatus, inr, invoiceSums, readyToBill, type BillDetails, type BillGroup, type Invoice, type ProductBill } from "@/lib/invoice";
 import type { PriceRow } from "@/lib/pricing";
 import { cancelInvoice, makeInvoice, saveBillDetails } from "@/server/actions/invoices";
 
@@ -51,7 +51,7 @@ export function InvoicePanel({
   invoices: startInvoices,
   dispatches,
   products,
-  prices,
+  prices: startPrices,
   demo = false,
 }: {
   supplierId: string;
@@ -72,6 +72,7 @@ export function InvoicePanel({
   const [groups, setGroups] = useState(startGroups);
   const [bill, setBill] = useState(startBill);
   const [challan, setChallan] = useState("");
+  const [prices, setPrices] = useState(startPrices);
   const [invoices, setInvoices] = useState(startInvoices);
   const [asking, setAsking] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -201,7 +202,7 @@ export function InvoicePanel({
             {missing.length ? <li>Bill details: add {missing.join(", ")}.</li> : null}
             {noHsn.length ? <li>HSN code missing for {noHsn.length} {noHsn.length === 1 ? "product" : "products"} (Products on the bill, below).</li> : null}
             {noGst.length ? <li>GST % missing for {noGst.length} {noGst.length === 1 ? "product" : "products"} (below, or on the Pricing page).</li> : null}
-            {noPrice.length ? <li>Selling price missing for {noPrice.length} {noPrice.length === 1 ? "product" : "products"}: set it on the Pricing page.</li> : null}
+            {noPrice.length ? <li>Rate missing for {noPrice.length} {noPrice.length === 1 ? "product" : "products"}: fill it in Products on the bill (below) or on the Pricing page.</li> : null}
           </ul>
         </Card>
       ) : null}
@@ -253,7 +254,7 @@ export function InvoicePanel({
                           <div className="min-w-0">
                             <p className="text-[14px] font-medium text-ink">{l.product}</p>
                             <p className="t-caption tabular-nums">
-                              HSN {l.hsn} · GST {l.gst_pct}% · {pcs(l.qty)} pcs × {rs(l.rate)}
+                              HSN {l.hsn} · {pcs(l.qty)} pcs × {rs(priceWithGst(l.rate, l.gst_pct))} with GST (rate {rs(l.rate)} + {l.gst_pct}%)
                             </p>
                             {(l.parts?.length ?? 0) > 1 ? <p className="t-caption">Adds up: {l.parts!.map((p) => `${p.product} ${pcs(p.qty)}`).join(" · ")}</p> : null}
                           </div>
@@ -404,7 +405,7 @@ export function InvoicePanel({
         ) : null}
       </Card>
 
-      <BillProducts supplierId={supplierId} products={products} prices={prices} groups={groups} bill={bill} onChange={(g, b) => (setGroups(g), setBill(b))} demo={demo} />
+      <BillProducts supplierId={supplierId} products={products} prices={prices} groups={groups} bill={bill} onChange={(g, b) => (setGroups(g), setBill(b))} onPrices={setPrices} demo={demo} />
     </div>
   );
 }

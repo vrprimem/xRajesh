@@ -9,17 +9,17 @@ const gstin = (first14: string) => first14 + gstinCheck(first14);
 
 export const INVOICE_PRODUCTS = [
   { id: "ip1", name: "Blank Bottle Repellent", active: true, rate: 6.5, upc: 100 },
-  { id: "ip2", name: "Bed Bug Repellent", active: true, rate: 9, upc: 82 },
-  { id: "ip3", name: "New Rat Repellent", active: true, rate: 9, upc: 82 },
-  { id: "ip4", name: "Rat Repellent 100ml", active: true, rate: 7.5, upc: 150 },
-  { id: "ip5", name: "New Lizard", active: true, rate: 9, upc: 82 },
-  { id: "ip6", name: "Ant Repellent", active: true, rate: 9, upc: 82 },
-  { id: "ip7", name: "Cockroach Repellent", active: true, rate: 9, upc: 82 },
+  { id: "ip2", name: "Bed Bug Repellent", active: true, rate: 30, upc: 82 },
+  { id: "ip3", name: "New Rat Repellent", active: true, rate: 30, upc: 82 },
+  { id: "ip4", name: "Rat Repellent 100ml", active: true, rate: 20, upc: 150 },
+  { id: "ip5", name: "New Lizard", active: true, rate: 30, upc: 82 },
+  { id: "ip6", name: "Ant Repellent", active: true, rate: 30, upc: 82 },
+  { id: "ip7", name: "Cockroach Repellent", active: true, rate: 30, upc: 82 },
 ];
 
 export const INVOICE_DETAILS: BillDetails = {
   ...EMPTY_DETAILS,
-  seller_name: "Rajesh Enterprises",
+  seller_name: "Bigicon",
   seller_address: "Gala 12, Sample Industrial Estate, Bhiwandi, Thane 421302",
   seller_gstin: gstin("27ABCDE1234F1Z"),
   seller_phone: "98200 00000",
@@ -44,7 +44,7 @@ export const INVOICE_BILL: Record<string, ProductBill> = {
   ...Object.fromEntries(INVOICE_GROUPS.flatMap((g) => g.products.map((p) => [p, { ...none, group_id: g.id }]))),
 };
 
-export const INVOICE_PRICES: PriceRow[] = INVOICE_PRODUCTS.map((p) => ({ kind: "product", id: p.id, name: p.name, unit: "pcs", active: true, price: p.rate, gst_pct: 18, from_day: "2026-12-01", prev_price: null, prev_from: null }));
+export const INVOICE_PRICES: PriceRow[] = INVOICE_PRODUCTS.map((p) => ({ kind: "product", id: p.id, name: p.name, unit: "pcs", active: true, price: p.rate, gst_pct: p.id === "ip1" ? 18 : 5, from_day: "2026-12-01", prev_price: null, prev_from: null }));
 
 const cartons = (product_id: string, count: number, units: number) => Array.from({ length: count }, () => ({ product_id, status: "loaded", units }));
 

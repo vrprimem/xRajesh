@@ -197,7 +197,7 @@ export function PricingPanel({
             );
           })}
         </ul>
-        <p className="t-caption mt-3">Prices are before GST. A change keeps the old price with its date, so bills can use the price of the day.</p>
+        <p className="t-caption mt-3">Prices here are before GST. To type a product&apos;s price with GST, as on your bills, use Products on the bill on the Invoices page. A change keeps the old price with its date, so bills can use the price of the day.</p>
       </Card>
     </div>
   );

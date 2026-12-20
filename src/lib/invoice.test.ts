@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream, type PDFPage } from "pdf-lib";
 import {
   billLines,
+  priceWithGst,
+  rateFromPrice,
   EMPTY_DETAILS,
   detailsMissing,
   gstinCheck,
@@ -74,11 +76,11 @@ test("what is missing before a bill", () => {
 });
 
 test("amounts in words, the Indian way", () => {
-  assert.equal(rupeesInWords(111227), "One Lakh Eleven Thousand Two Hundred Twenty Seven Rupees Only");
-  assert.equal(rupeesInWords(1036), "One Thousand Thirty Six Rupees Only");
-  assert.equal(rupeesInWords(25000000), "Two Crore Fifty Lakh Rupees Only");
-  assert.equal(rupeesInWords(0), "Zero Rupees Only");
-  assert.equal(rupeesInWords(100), "One Hundred Rupees Only");
+  assert.equal(rupeesInWords(111227), "Rupees One Lakh Eleven Thousand Two Hundred Twenty Seven Only");
+  assert.equal(rupeesInWords(1036), "Rupees One Thousand Thirty Six Only");
+  assert.equal(rupeesInWords(25000000), "Rupees Two Crore Fifty Lakh Only");
+  assert.equal(rupeesInWords(0), "Rupees Zero Only");
+  assert.equal(rupeesInWords(100), "Rupees One Hundred Only");
   assert.equal(inr(111227), "1,11,227.00");
 });
 
@@ -150,8 +152,8 @@ test("the PDF: parties, lines, sums in figures and words, signature", async () =
   const doc = await PDFDocument.load(await invoicePdf(sample(3)));
   assert.equal(doc.getPageCount(), 1);
   const s = strings(doc, doc.getPage(0));
-  assert.ok(s.includes("Challan no.") && s.includes("1042"), "the challan number on the bill");
-  for (const want of ["TAX INVOICE", "Rajesh Enterprises", "VRPRIME", "RE/26-27/001", "12 Dec 2026", "Product 3", "CGST", "SGST", "Rs. 2,301.00", "Two Thousand Three Hundred One Rupees Only", "Authorised signatory", "27 Maharashtra"]) {
+  assert.ok(s.includes("CHALLAN NO.") && s.includes("1042 (dispatch 13)"), "the challan number on the bill, with its dispatch");
+  for (const want of ["TAX INVOICE", "RAJESH ENTERPRISES", "VRPRIME", "RE/26-27/001", "12 Dec 2026", "Product 3", "CGST @ 9%", "SGST @ 9%", "2,301.00", "Rupees Two Thousand Three Hundred One Only", "AUTHORISED SIGNATORY", "Maharashtra", "PAN AAPFU0939F", "7.67"]) {
     assert.ok(s.some((x) => x.includes(want)), `has ${want}`);
   }
   assert.ok(!s.includes("IGST"), "same state: no IGST");
@@ -162,9 +164,20 @@ test("the PDF: many products run onto more pages; a cancelled bill says so on ea
   const doc = await PDFDocument.load(await invoicePdf(sample(LINES_PER_PAGE + 2, "cancelled")));
   assert.equal(doc.getPageCount(), 2);
   assert.ok(strings(doc, doc.getPage(1)).includes("Page 2 of 2"));
-  assert.ok(!strings(doc, doc.getPage(0)).includes("Total"), "the sums only after the last product");
+  assert.ok(!strings(doc, doc.getPage(0)).includes("TOTAL DUE"), "the sums only after the last product");
   for (const p of doc.getPages()) assert.ok(strings(doc, p).includes("CANCELLED"));
   assert.equal(billDay("2026-04-01"), "01 Apr 2026");
+});
+
+test("a price with GST to the rate before it, and back", () => {
+  assert.equal(rateFromPrice(31.5, 5), 30);
+  assert.equal(rateFromPrice(23.7, 5), 22.5714);
+  assert.equal(priceWithGst(22.5714, 5), 23.7);
+  assert.equal(rateFromPrice(23.7, 18), 20.0847);
+  assert.equal(priceWithGst(20.0847, 18), 23.7);
+  // The sample bill: 17,165 pieces at 31.50 with 5% GST.
+  const s = invoiceSums([{ qty: 17165, rate: rateFromPrice(31.5, 5), gst_pct: 5 }], false);
+  assert.deepEqual(s, { taxable: 514950, cgst: 12873.75, sgst: 12873.75, igst: 0, round_off: 0.5, total: 540698 });
 });
 
 test("bill names: products under one title add up into one line; a different rate keeps its own line", () => {

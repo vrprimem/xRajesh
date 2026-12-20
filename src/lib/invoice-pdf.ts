@@ -1,64 +1,96 @@
-// The tax invoice as an A4 PDF: seller and buyer with their GSTINs, the products sent with HSN, pieces, rate and
-// amount, GST (CGST + SGST, or IGST), the total in figures and words, GST by HSN, the bank and the signature. Drawn with
-// the built-in PDF fonts, so it prints sharp. A cancelled bill says so across every page. Plain TypeScript for
+// The tax invoice as an A4 PDF, laid out like the seller's own bills (the user, 2026-12-20, BIGICON's BI/26-27/106):
+// the seller's name large with its address, GSTIN and PAN; the invoice number; date, due date, place of supply,
+// payment terms, total quantity and the challan; bill to and ship to; each line with HSN, quantity, the price with GST,
+// the rate before it, GST and the amount; GST by HSN; subtotal, CGST and SGST (or IGST), round off and the total due;
+// the amount in words; the bank, notes and the signature. Drawn with the built-in PDF fonts, so it prints sharp; the ₹
+// sign, which they lack, is drawn as a shape. A cancelled bill says so across every page. Plain TypeScript for
 // `node --test`.
 
-import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { gstinState, hsnSummary, inr, rupeesInWords, type Invoice } from "./invoice.ts";
+import { LineCapStyle, PDFDocument, StandardFonts, degrees, rgb, setCharacterSpacing, type PDFFont, type PDFPage, type RGB } from "pdf-lib";
+import { gstinState, hsnSummary, inr, paisa, rupeesInWords, type Invoice } from "./invoice.ts";
 import { pdfText } from "./label-pdf.ts";
 
 const W = 595.28;
 const H = 841.89;
-const M = 36;
+const M = 40;
+const NAVY = rgb(0.04, 0.09, 0.2);
 const INK = rgb(0.1, 0.11, 0.13);
-const MUTED = rgb(0.4, 0.42, 0.46);
-const RULE = rgb(0.72, 0.74, 0.78);
-const FILL = rgb(0.94, 0.95, 0.97);
+const MUTED = rgb(0.42, 0.44, 0.48);
 const RED = rgb(0.75, 0.15, 0.15);
 
 export const LINES_PER_PAGE = 16;
+/** Lines that fit above the sums on the last page; more and the sums go on a page of their own. */
+const LINES_WITH_SUMS = 7;
 
 type Fonts = { regular: PDFFont; bold: PDFFont };
+type Align = "left" | "right" | "center";
 
-/** Column edges of the lines table and how each is aligned. */
-const COLS = [M, 60, 262, 312, 356, 412, 470, 506, W - M];
-const HEADS: [string, "left" | "right" | "center"][] = [
-  ["No.", "center"],
-  ["Product", "left"],
-  ["HSN", "center"],
-  ["Cartons", "right"],
-  ["Qty (pcs)", "right"],
-  ["Rate", "right"],
-  ["GST", "right"],
-  ["Amount", "right"],
-];
+const width = (s: string, font: PDFFont, size: number, track = 0) => font.widthOfTextAtSize(pdfText(s), size) + track * Math.max(0, pdfText(s).length - 1);
 
-function put(page: PDFPage, s: string, x: number, y: number, size: number, font: PDFFont, color = INK, align: "left" | "right" | "center" = "left") {
+/** Text at a point; `track` spreads the letters, as the small headings are. */
+function put(page: PDFPage, s: string, x: number, y: number, size: number, font: PDFFont, color: RGB = INK, align: Align = "left", track = 0) {
   const t = pdfText(s);
-  const w = font.widthOfTextAtSize(t, size);
+  const w = width(t, font, size, track);
+  if (track) page.pushOperators(setCharacterSpacing(track));
   page.drawText(t, { x: align === "left" ? x : align === "right" ? x - w : x - w / 2, y, size, font, color });
+  if (track) page.pushOperators(setCharacterSpacing(0));
 }
 
-function rule(page: PDFPage, x1: number, y1: number, x2: number, y2: number, thickness = 0.6, color = RULE) {
+/** A small spaced-out heading: "INVOICE DATE". */
+const label = (page: PDFPage, s: string, x: number, y: number, f: Fonts, align: Align = "left") => put(page, s.toUpperCase(), x, y, 6.5, f.regular, MUTED, align, 1.1);
+
+function rule(page: PDFPage, x1: number, y1: number, x2: number, y2: number, thickness = 0.6, color: RGB = MUTED) {
   page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness, color });
 }
 
+/** The width the ₹ sign takes before an amount of this size. */
+const signW = (size: number) => 0.62 * size * 0.7 + size * 0.14;
+
+/** The ₹ sign as lines, its left edge at x and its foot on the baseline y: two bars, the bowl and the leg. */
+function rupee(page: PDFPage, x: number, y: number, size: number, color: RGB, bold = false) {
+  const h = size * 0.7;
+  const thickness = (bold ? 0.12 : 0.085) * h;
+  // Points in the sign's own box: 0..0.62 across, 0 (top) to 1 (foot) down.
+  const at = (u: number, v: number) => ({ x: x + u * h, y: y + (1 - v) * h });
+  const seg = (a: [number, number], b: [number, number]) => page.drawLine({ start: at(...a), end: at(...b), thickness, color, lineCap: LineCapStyle.Round });
+  seg([0, 0], [0.62, 0]);
+  seg([0, 0.25], [0.62, 0.25]);
+  // The bowl: a half circle from the top bar round to the middle, then back to the left.
+  let prev: [number, number] = [0.24, 0];
+  for (let i = 1; i <= 8; i++) {
+    const a = -Math.PI / 2 + (Math.PI * i) / 8;
+    const next: [number, number] = [0.24 + 0.29 * Math.cos(a), 0.25 + 0.25 * Math.sin(a)];
+    seg(prev, next);
+    prev = next;
+  }
+  seg(prev, [0.02, 0.5]);
+  seg([0.06, 0.5], [0.52, 1]);
+}
+
+/** Text with the ₹ sign before it. */
+function money(page: PDFPage, t: string, x: number, y: number, size: number, font: PDFFont, color: RGB = INK, align: Align = "right", bold = false) {
+  const w = width(t, font, size) + signW(size);
+  const left = align === "left" ? x : align === "right" ? x - w : x - w / 2;
+  rupee(page, left, y, size, color, bold);
+  put(page, t, left + signW(size), y, size, font, color);
+}
+
 /** Cuts text to fit a width, with an ellipsis. */
-export function fit(s: string, font: PDFFont, size: number, width: number): string {
+export function fit(s: string, font: PDFFont, size: number, w: number): string {
   let t = pdfText(s);
-  if (font.widthOfTextAtSize(t, size) <= width) return t;
-  while (t.length > 1 && font.widthOfTextAtSize(`${t}...`, size) > width) t = t.slice(0, -1);
+  if (font.widthOfTextAtSize(t, size) <= w) return t;
+  while (t.length > 1 && font.widthOfTextAtSize(`${t}...`, size) > w) t = t.slice(0, -1);
   return `${t.trimEnd()}...`;
 }
 
 /** Splits text into lines that fit a width (at most `max` lines; the last one cut). */
-export function wrap(s: string, font: PDFFont, size: number, width: number, max: number): string[] {
+export function wrap(s: string, font: PDFFont, size: number, w: number, max: number): string[] {
   const out: string[] = [];
   for (const para of pdfText(s).split(/\r?\n/)) {
     let line = "";
     for (const word of para.split(/\s+/).filter(Boolean)) {
       const next = line ? `${line} ${word}` : word;
-      if (font.widthOfTextAtSize(next, size) <= width || !line) line = next;
+      if (font.widthOfTextAtSize(next, size) <= w || !line) line = next;
       else {
         out.push(line);
         line = word;
@@ -68,7 +100,7 @@ export function wrap(s: string, font: PDFFont, size: number, width: number, max:
   }
   if (out.length > max) {
     const kept = out.slice(0, max);
-    kept[max - 1] = fit(`${kept[max - 1]} ${out.slice(max).join(" ")}`, font, size, width);
+    kept[max - 1] = fit(`${kept[max - 1]} ${out.slice(max).join(" ")}`, font, size, w);
     return kept;
   }
   return out;
@@ -78,163 +110,198 @@ export function wrap(s: string, font: PDFFont, size: number, width: number, max:
 export function billDay(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return day;
-  return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+  return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
 }
 
-const money = (n: number) => inr(n);
-const pcs = (n: number) => new Intl.NumberFormat("en-IN").format(n);
-const rate = (n: number) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
+/** The days to pay, from terms like "Payment within 30 days"; null when they name none. */
+export function payDays(terms: string): number | null {
+  const m = /(\d{1,3})\s*days?/i.exec(terms);
+  return m ? Number(m[1]) : null;
+}
 
+const addDays = (day: string, n: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const pcs = (n: number) => new Intl.NumberFormat("en-IN").format(n);
+const rateText = (n: number) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
+const stateName = (gstin: string) => gstinState(gstin).replace(/^\d+\s*/, "");
+/** The price a piece with GST, as the seller quoted it. */
+export const withGst = (rate: number, gst: number) => paisa(rate * (1 + gst / 100));
+
+/** Seller, invoice number, facts and the parties. Returns where the lines start. */
 function drawHead(page: PDFPage, f: Fonts, inv: Invoice): number {
   const p = inv.parties;
-  put(page, "TAX INVOICE", W / 2, H - M - 14, 16, f.bold, INK, "center");
-  put(page, "Original for recipient", W - M, H - M - 14, 8, f.regular, MUTED, "right");
-  let y = H - M - 30;
-  rule(page, M, y, W - M, y, 1, INK);
-
-  // Seller on the left, the bill's own facts on the right.
-  const top = y;
-  const mid = 330;
-  y -= 16;
-  put(page, fit(p.seller_name, f.bold, 12, mid - M - 12), M, y, 12, f.bold);
-  for (const l of wrap(p.seller_address, f.regular, 8.5, mid - M - 12, 3)) {
-    y -= 11;
-    put(page, l, M, y, 8.5, f.regular, MUTED);
+  const top = H - M;
+  // The seller's name as its mark on the left; the seller in full on the right.
+  put(page, fit(p.seller_name.toUpperCase(), f.bold, 28, 250), M, top - 34, 28, f.bold, NAVY);
+  let ry = top - 12;
+  put(page, fit(p.seller_name.toUpperCase(), f.bold, 9.5, 240), W - M, ry, 9.5, f.bold, INK, "right", 1.2);
+  for (const l of wrap(p.seller_address, f.regular, 7.5, 240, 3)) {
+    ry -= 11;
+    put(page, l, W - M, ry, 7.5, f.regular, INK, "right");
   }
-  y -= 13;
-  put(page, `GSTIN: ${p.seller_gstin}`, M, y, 9, f.bold);
-  y -= 11;
-  put(page, `State: ${gstinState(p.seller_gstin)}${p.seller_phone ? `   Phone: ${p.seller_phone}` : ""}`, M, y, 8.5, f.regular, MUTED);
+  const ids = [p.seller_gstin ? `GSTIN ${p.seller_gstin}` : "", p.seller_gstin.length === 15 ? `PAN ${p.seller_gstin.slice(2, 12)}` : ""].filter(Boolean).join("  ·  ");
+  if (ids) {
+    ry -= 12;
+    put(page, ids, W - M, ry, 7.5, f.regular, INK, "right");
+  }
+  if (p.seller_phone) {
+    ry -= 12;
+    put(page, p.seller_phone, W - M, ry, 7.5, f.regular, INK, "right");
+  }
 
+  let y = Math.min(top - 70, ry - 18);
+  put(page, `TAX INVOICE  ·  INVOICE NO ${inv.invoice_no}`, M, y, 7.5, f.bold, INK, "left", 1.6);
+  y -= 12;
+  put(page, "ORIGINAL COPY", M, y, 6.5, f.regular, MUTED, "left", 1.1);
+
+  // The facts in a row.
+  y -= 30;
+  const days = payDays(p.terms);
   const facts: [string, string][] = [
-    ["Invoice no.", inv.invoice_no],
     ["Invoice date", billDay(inv.invoice_day)],
-    ...(inv.challan_no ? [["Challan no.", inv.challan_no] as [string, string]] : []),
-    ["Dispatch", `No. ${inv.dispatch_number}, sent ${billDay(inv.sent_day)}`],
-    ["Place of supply", gstinState(p.buyer_gstin)],
-    ["Reverse charge", "No"],
+    ...(days !== null ? [["Due date", billDay(addDays(inv.invoice_day, days))] as [string, string]] : []),
+    ["Place of supply", stateName(p.buyer_gstin) || "-"],
+    ...(days !== null ? [["Payment terms", `Net ${days} days`] as [string, string]] : []),
+    ["Total quantity", `${pcs(inv.lines.reduce((n, l) => n + l.qty, 0))} PCS`],
+    inv.challan_no ? ["Challan no.", `${inv.challan_no} (dispatch ${inv.dispatch_number})`] : ["Dispatch", `No. ${inv.dispatch_number}`],
   ];
-  let fy = top - 16;
+  let x = M;
   for (const [k, v] of facts) {
-    put(page, k, mid + 10, fy, 8.5, f.regular, MUTED);
-    put(page, fit(v, f.bold, 9, W - M - mid - 100), mid + 90, fy, 9, f.bold);
-    fy -= 13;
+    const vw = Math.max(width(k.toUpperCase(), f.regular, 6.5, 1.1), width(v, f.regular, 9));
+    label(page, k, x, y + 14, f);
+    put(page, v, x, y, 9, f.regular);
+    x += vw + 16;
   }
-  y = Math.min(y, fy) - 10;
-  rule(page, mid, top, mid, y);
+  y -= 18;
   rule(page, M, y, W - M, y);
 
-  // The buyer.
-  y -= 14;
-  put(page, "Bill to", M, y, 8, f.bold, MUTED);
-  y -= 13;
-  put(page, fit(p.buyer_name, f.bold, 11, W - 2 * M), M, y, 11, f.bold);
-  for (const l of wrap(p.buyer_address, f.regular, 8.5, W - 2 * M, 2)) {
-    y -= 11;
-    put(page, l, M, y, 8.5, f.regular, MUTED);
+  // Bill to and ship to: the same place.
+  y -= 26;
+  const col2 = M + 180;
+  let low = y;
+  for (const cx of [M, col2]) {
+    label(page, cx === M ? "Bill to" : "Ship to", cx, y, f);
+    let ay = y - 18;
+    put(page, fit(p.buyer_name, f.bold, 9, 165), cx, ay, 9, f.bold);
+    for (const l of wrap(p.buyer_address, f.regular, 7.5, 165, 4)) {
+      ay -= 11;
+      put(page, l, cx, ay, 7.5, f.regular);
+    }
+    if (cx === M && p.buyer_gstin) {
+      ay -= 15;
+      label(page, "GSTIN", cx, ay, f);
+      put(page, p.buyer_gstin, cx + width("GSTIN", f.regular, 6.5, 1.1) + 5, ay, 7.5, f.bold);
+    }
+    low = Math.min(low, ay);
   }
-  y -= 12;
-  put(page, `GSTIN: ${p.buyer_gstin}     State: ${gstinState(p.buyer_gstin)}`, M, y, 9, f.bold);
-  y -= 10;
-  rule(page, M, y, W - M, y, 1, INK);
-  return y;
+  return low - 36;
 }
 
-function drawTable(page: PDFPage, f: Fonts, lines: Invoice["lines"], top: number): number {
-  const headH = 18;
-  page.drawRectangle({ x: M, y: top - headH, width: W - 2 * M, height: headH, color: FILL });
-  HEADS.forEach(([h, align], i) => {
-    const x = align === "left" ? COLS[i] + 4 : align === "right" ? COLS[i + 1] - 4 : (COLS[i] + COLS[i + 1]) / 2;
-    put(page, h, x, top - 12.5, 8, f.bold, INK, align);
-  });
-  let y = top - headH;
-  const rowH = 17;
+/** Column edges of the lines: the description's left, the others' right. */
+const C = { sl: M, desc: M + 24, hsn: 300, qty: 356, price: 404, rate: 450, gst: 478, amt: W - M };
+
+function drawLines(page: PDFPage, f: Fonts, lines: Invoice["lines"], top: number): number {
+  label(page, "Sl", C.sl, top, f);
+  label(page, "Description", C.desc, top, f);
+  label(page, "HSN", C.hsn, top, f, "right");
+  label(page, "Qty", C.qty, top, f, "right");
+  label(page, "Price", C.price, top, f, "right");
+  label(page, "Rate", C.rate, top, f, "right");
+  label(page, "GST", C.gst, top, f, "right");
+  label(page, "Amount", C.amt, top, f, "right");
+  let y = top - 26;
   for (const l of lines) {
-    const base = y - 12;
-    const cells = [String(l.line_no), fit(l.product, f.regular, 8.5, COLS[2] - COLS[1] - 8), l.hsn, pcs(l.cartons), pcs(l.qty), rate(l.rate), `${l.gst_pct}%`, money(l.amount)];
-    cells.forEach((c, i) => {
-      const [, align] = HEADS[i];
-      const x = align === "left" ? COLS[i] + 4 : align === "right" ? COLS[i + 1] - 4 : (COLS[i] + COLS[i + 1]) / 2;
-      put(page, c, x, base, 8.5, i === 7 ? f.bold : f.regular, INK, align);
-    });
-    y -= rowH;
-    rule(page, M, y, W - M, y, 0.4);
+    put(page, String(l.line_no), C.sl, y, 8, f.regular, MUTED);
+    put(page, fit(l.product, f.regular, 9.5, C.hsn - C.desc - 48), C.desc, y, 9.5, f.regular);
+    put(page, l.hsn, C.hsn, y, 8.5, f.regular, INK, "right");
+    put(page, `${pcs(l.qty)} PCS`, C.qty, y, 8.5, f.regular, INK, "right");
+    money(page, inr(withGst(l.rate, l.gst_pct)), C.price, y, 8.5, f.regular);
+    money(page, rateText(l.rate), C.rate, y, 8.5, f.regular);
+    put(page, `${l.gst_pct}%`, C.gst, y, 8.5, f.regular, INK, "right");
+    money(page, inr(l.amount), C.amt, y, 9, f.bold, INK, "right", true);
+    y -= 22;
   }
-  rule(page, M, top, W - M, top, 0.8, INK);
-  rule(page, M, y, W - M, y, 0.8, INK);
+  y += 8;
+  rule(page, M, y, W - M, y);
   return y;
 }
 
-function drawTotals(page: PDFPage, f: Fonts, inv: Invoice, top: number): number {
-  const pieces = inv.lines.reduce((n, l) => n + l.qty, 0);
-  const cartons = inv.lines.reduce((n, l) => n + l.cartons, 0);
-  let y = top - 14;
-  put(page, `${pcs(cartons)} cartons, ${pcs(pieces)} pieces`, M, y, 8.5, f.regular, MUTED);
+/** GST by HSN and the amount in words on the left; the sums on the right. Returns where the foot starts. */
+function drawSums(page: PDFPage, f: Fonts, inv: Invoice, top: number): number {
+  const rates = [...new Set(inv.lines.map((l) => l.gst_pct))];
+  const one = rates.length === 1 ? rates[0] : null;
 
-  const sums: [string, string][] = [["Taxable value", money(inv.taxable)]];
-  if (inv.interstate) sums.push(["IGST", money(inv.igst)]);
-  else sums.push(["CGST", money(inv.cgst)], ["SGST", money(inv.sgst)]);
-  if (inv.round_off) sums.push(["Round off", `${inv.round_off > 0 ? "+" : ""}${money(inv.round_off)}`]);
-  const lx = 380;
-  for (const [k, v] of sums) {
-    put(page, k, lx, y, 9, f.regular, MUTED);
-    put(page, v, W - M - 4, y, 9, f.regular, INK, "right");
-    y -= 13;
-  }
-  y -= 2;
-  page.drawRectangle({ x: lx - 6, y: y - 6, width: W - M - lx + 6, height: 20, color: FILL });
-  put(page, "Total", lx, y, 11, f.bold);
-  put(page, `Rs. ${money(inv.total)}`, W - M - 4, y, 11, f.bold, INK, "right");
-  y -= 22;
-  put(page, "Amount in words", M, y, 8, f.bold, MUTED);
-  for (const l of wrap(rupeesInWords(inv.total), f.bold, 9, W - 2 * M, 2)) {
-    y -= 11;
-    put(page, l, M, y, 9, f.bold);
-  }
-
-  // GST by HSN and rate.
-  y -= 18;
-  const sx = [M, 130, 210, 300, 400, W - M];
-  const heads = inv.interstate ? ["HSN", "Taxable value", "IGST rate", "IGST", "Total tax"] : ["HSN", "Taxable value", "CGST + SGST", "Each", "Total tax"];
-  page.drawRectangle({ x: M, y: y - 4, width: W - 2 * M, height: 14, color: FILL });
-  heads.forEach((h, i) => put(page, h, i === 0 ? sx[0] + 4 : sx[i + 1] - 4, y, 7.5, f.bold, INK, i === 0 ? "left" : "right"));
+  // Left: GST by HSN.
+  let y = top - 24;
+  const hx = inv.interstate ? [M, 140, 172, 240, 310] : [M, 140, 170, 224, 278, 336];
+  const heads = inv.interstate ? ["HSN/SAC", "Taxable", "Rate", "IGST", "Total tax"] : ["HSN/SAC", "Taxable", "Rate", "CGST", "SGST", "Total tax"];
+  heads.forEach((h, i) => label(page, h, hx[i], y, f, i === 0 ? "left" : "right"));
   for (const s of hsnSummary(inv.lines)) {
-    y -= 12;
-    const cells = [s.hsn, money(s.taxable), inv.interstate ? `${s.gst_pct}%` : `${s.gst_pct / 2}% + ${s.gst_pct / 2}%`, money(inv.interstate ? s.tax : s.tax / 2), money(s.tax)];
-    cells.forEach((c, i) => put(page, c, i === 0 ? sx[0] + 4 : sx[i + 1] - 4, y, 8, f.regular, INK, i === 0 ? "left" : "right"));
+    y -= 16;
+    const half = paisa(s.tax / 2);
+    const cells: [string, boolean][] = inv.interstate
+      ? [[s.hsn, false], [inr(s.taxable), true], [`${s.gst_pct}%`, false], [inr(s.tax), true], [inr(s.tax), true]]
+      : [[s.hsn, false], [inr(s.taxable), true], [`${s.gst_pct}%`, false], [inr(half), true], [inr(paisa(s.tax - half)), true], [inr(s.tax), true]];
+    cells.forEach(([t, isMoney], i) => {
+      const last = i === cells.length - 1;
+      if (isMoney) money(page, t, hx[i], y, 8, last ? f.bold : f.regular, INK, "right", last);
+      else put(page, t, hx[i], y, 8, f.regular, INK, i === 0 ? "left" : "right");
+    });
   }
-  y -= 6;
-  rule(page, M, y, W - M, y, 0.4);
-  return y;
+  y -= 28;
+  label(page, "Amount in words", M, y, f);
+  for (const l of wrap(rupeesInWords(inv.total), f.regular, 8.5, 300, 2)) {
+    y -= 13;
+    put(page, l, M, y, 8.5, f.regular);
+  }
+
+  // Right: the sums.
+  const lx = 372;
+  let sy = top - 26;
+  const sums: [string, number][] = [["Subtotal", inv.taxable]];
+  if (inv.interstate) sums.push([one !== null ? `IGST @ ${one}%` : "IGST", inv.igst]);
+  else sums.push([one !== null ? `CGST @ ${one / 2}%` : "CGST", inv.cgst], [one !== null ? `SGST @ ${one / 2}%` : "SGST", inv.sgst]);
+  if (inv.round_off) sums.push(["Round off", inv.round_off]);
+  for (const [k, v] of sums) {
+    label(page, k, lx, sy, f);
+    money(page, `${v < 0 ? "-" : ""}${inr(Math.abs(v))}`, W - M, sy, 9, f.regular);
+    sy -= 18;
+  }
+  sy -= 14;
+  put(page, "TOTAL DUE", lx, sy, 7.5, f.bold, INK, "left", 1.3);
+  money(page, inr(inv.total), W - M, sy - 2, 17, f.regular);
+  return Math.min(y, sy) - 30;
 }
 
 function drawFoot(page: PDFPage, f: Fonts, inv: Invoice, top: number) {
   const p = inv.parties;
-  let y = top - 16;
-  const half = W / 2;
+  let y = top;
+  label(page, "Bank & payment", M, y, f);
   if (p.bank_name || p.bank_account || p.bank_ifsc) {
-    put(page, "Bank details", M, y, 8, f.bold, MUTED);
-    const rows: [string, string][] = [["Bank", p.bank_name], ["A/c no.", p.bank_account], ["IFSC", p.bank_ifsc]];
-    for (const [k, v] of rows.filter(([, v]) => v)) {
+    y -= 16;
+    put(page, fit(p.seller_name.toUpperCase(), f.bold, 8, 180), M, y, 8, f.bold);
+    for (const [k, v] of [["Bank", p.bank_name], ["A/C no", p.bank_account], ["IFSC", p.bank_ifsc]].filter(([, v]) => v)) {
       y -= 12;
-      put(page, k, M, y, 8.5, f.regular, MUTED);
-      put(page, fit(v, f.bold, 8.5, half - M - 60), M + 50, y, 8.5, f.bold);
+      label(page, k, M, y, f);
+      put(page, fit(v, f.regular, 8, 160), M + width(k.toUpperCase(), f.regular, 6.5, 1.1) + 5, y, 8, f.regular);
     }
-    y -= 8;
+  } else {
+    y -= 14;
+    put(page, "-", M, y, 8, f.regular, MUTED);
   }
-  if (p.terms) {
-    y -= 8;
-    put(page, "Terms", M, y, 8, f.bold, MUTED);
-    for (const l of wrap(p.terms, f.regular, 8, half - M - 10, 4)) {
-      y -= 10;
-      put(page, l, M, y, 8, f.regular, MUTED);
-    }
+  const nx = 236;
+  label(page, "Notes", nx, top, f);
+  let ny = top;
+  for (const l of wrap(p.terms || "-", f.regular, 7.5, 170, 5)) {
+    ny -= 12;
+    put(page, l, nx, ny, 7.5, f.regular);
   }
-  // Signature box on the right.
-  const sy = top - 16;
-  put(page, fit(`For ${p.seller_name}`, f.bold, 9, W - M - half - 10), W - M, sy, 9, f.bold, INK, "right");
-  rule(page, W - M - 160, sy - 50, W - M, sy - 50, 0.6, INK);
-  put(page, "Authorised signatory", W - M, sy - 62, 8, f.regular, MUTED, "right");
+  put(page, fit(`For ${p.seller_name.toUpperCase()}`, f.bold, 8.5, 150), W - M, top, 8.5, f.bold, INK, "right");
+  rule(page, W - M - 130, top - 44, W - M, top - 44, 0.5);
+  put(page, "AUTHORISED SIGNATORY", W - M, top - 58, 6.5, f.regular, MUTED, "right", 1.1);
 }
 
 function drawCancelled(page: PDFPage, f: Fonts, reason: string | null) {
@@ -242,20 +309,23 @@ function drawCancelled(page: PDFPage, f: Fonts, reason: string | null) {
   put(page, fit(`Cancelled: ${reason ?? ""}`, f.bold, 9, W - 2 * M), M, M - 14, 9, f.bold, RED);
 }
 
-/** The bill, 16 products a page; the sums, bank and signature after the last of them. */
+/** The bill, 16 lines a page; the sums, bank and signature after the last of them (on a page of their own if need be). */
 export async function invoicePdf(inv: Invoice): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(pdfText(`Tax invoice ${inv.invoice_no}`));
   doc.setCreator("VRPRIME Supplier Portal");
   const f = { regular: await doc.embedFont(StandardFonts.Helvetica), bold: await doc.embedFont(StandardFonts.HelveticaBold) };
-  const pages = Math.max(1, Math.ceil(inv.lines.length / LINES_PER_PAGE));
-  for (let n = 0; n < pages; n++) {
+  const chunks: Invoice["lines"][] = [];
+  for (let i = 0; i < inv.lines.length; i += LINES_PER_PAGE) chunks.push(inv.lines.slice(i, i + LINES_PER_PAGE));
+  if (!chunks.length) chunks.push([]);
+  if (chunks[chunks.length - 1].length > LINES_WITH_SUMS) chunks.push([]);
+  for (let n = 0; n < chunks.length; n++) {
     const page = doc.addPage([W, H]);
     const head = drawHead(page, f, inv);
-    const end = drawTable(page, f, inv.lines.slice(n * LINES_PER_PAGE, (n + 1) * LINES_PER_PAGE), head - 8);
-    if (n === pages - 1) drawFoot(page, f, inv, drawTotals(page, f, inv, end));
-    if (pages > 1) put(page, `Page ${n + 1} of ${pages}`, W - M, M - 14, 8, f.regular, MUTED, "right");
-    put(page, "This is a computer-made invoice.", M, M - 2, 7.5, f.regular, MUTED);
+    const end = chunks[n].length || n === 0 ? drawLines(page, f, chunks[n], head) : head;
+    if (n === chunks.length - 1) drawFoot(page, f, inv, drawSums(page, f, inv, end));
+    if (chunks.length > 1) put(page, `Page ${n + 1} of ${chunks.length}`, W - M, M - 14, 7.5, f.regular, MUTED, "right");
+    put(page, "This is a computer-made invoice.", M, M - 2, 7, f.regular, MUTED);
     if (inv.status === "cancelled") drawCancelled(page, f, inv.cancel_reason);
   }
   return doc.save();

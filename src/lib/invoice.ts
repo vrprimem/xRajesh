@@ -258,10 +258,10 @@ function upTo999(n: number): string {
   return [h ? `${ONES[h]} Hundred` : "", rest ? upTo99(rest) : ""].filter(Boolean).join(" ");
 }
 
-/** A whole rupee amount in words, the Indian way: "One Lakh Eleven Thousand Two Hundred Twenty Seven Rupees Only". */
+/** A whole rupee amount in words, the Indian way: "Rupees One Lakh Eleven Thousand Two Hundred Twenty Seven Only". */
 export function rupeesInWords(amount: number): string {
   let n = Math.round(Math.abs(amount));
-  if (n === 0) return "Zero Rupees Only";
+  if (n === 0) return "Rupees Zero Only";
   const parts: string[] = [];
   const crore = Math.floor(n / 10000000);
   n %= 10000000;
@@ -273,7 +273,7 @@ export function rupeesInWords(amount: number): string {
   if (lakh) parts.push(`${upTo99(lakh)} Lakh`);
   if (thousand) parts.push(`${upTo99(thousand)} Thousand`);
   if (n) parts.push(upTo999(n));
-  return `${parts.join(" ")} Rupees Only`;
+  return `Rupees ${parts.join(" ")} Only`;
 }
 
 /** An amount with Indian grouping and two decimals: 111227 -> "1,11,227.00". */
@@ -358,4 +358,14 @@ export function billLines(
   }
   const lines = [...by.values()].map(({ ids, ...l }) => priceLine({ ...l, product_id: ids.length === 1 ? ids[0] : null }));
   return { lines, missing };
+}
+
+/** A rate before GST from a price with GST, to the 4 decimals the price list keeps: 31.50 at 5% is 30. */
+export function rateFromPrice(priceWithGst: number, gstPct: number): number {
+  return Math.round((priceWithGst / (1 + gstPct / 100)) * 10000) / 10000;
+}
+
+/** The price with GST of a rate before it, to the paisa: 30 at 5% is 31.50. */
+export function priceWithGst(rate: number, gstPct: number): number {
+  return paisa(rate * (1 + gstPct / 100));
 }

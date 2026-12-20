@@ -38,5 +38,7 @@ export async function savePrice(supplierId: unknown, input: unknown): Promise<Ac
   if (error) return failed(error, "save the price");
   revalidatePath("/supplier/pricing");
   revalidatePath(`/suppliers/${supplier}/pricing`);
+  revalidatePath("/supplier/invoices");
+  revalidatePath(`/suppliers/${supplier}/invoices`);
   return { ok: true, message: "Price saved" };
 }
