@@ -87,7 +87,7 @@ export const BIG_DETAIL = bigDetail();
 export const SENT_DISPATCH = "00000000-0000-4000-8000-0000000000d3";
 export const SENT_DETAIL: DispatchDetail = {
   ...BIG_DETAIL,
-  dispatch: { ...BIG_DETAIL.dispatch, id: SENT_DISPATCH, number: 9, status: "closed", closed_at: "2026-11-24T09:04:00Z", note: "Sample: sent at 2:34 pm", vehicle_photo_path: "x.jpg" },
+  dispatch: { ...BIG_DETAIL.dispatch, id: SENT_DISPATCH, number: 9, challan_no: 14, status: "closed", closed_at: "2026-11-24T09:04:00Z", note: "Sample: sent at 2:34 pm", vehicle_photo_path: "x.jpg" },
   cartons: BIG_DETAIL.cartons.map((c) => ({ ...c, status: "loaded" as const, loaded_at: "2026-11-24T08:50:00Z", units: c.carton_no === 178 ? 40 : c.units })),
 };
 
@@ -116,7 +116,7 @@ function twiceDetail(): DispatchDetail {
   add("Rat 100ml", 83, 21, 148, 20.5);
   const lines = plan.map(([product, id, n, units, kg]) => ({ product_id: pid(id), product, carton_type: "H" as const, units_per_carton: units, cartons: product === "Rat 100ml" ? n + 21 : n, weight_per_carton: kg }));
   return {
-    dispatch: { ...DETAIL.dispatch, id: "00000000-0000-4000-8000-000000000918", number: 18, status: "planned", due_on: "2026-12-19", note: null },
+    dispatch: { ...DETAIL.dispatch, id: "00000000-0000-4000-8000-000000000918", number: 18, challan_no: 14, status: "planned", due_on: "2026-12-19", note: null },
     lines: splitLines(lines, cartons, []),
     cartons,
     photoUrl: null,

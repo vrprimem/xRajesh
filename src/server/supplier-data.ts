@@ -48,6 +48,8 @@ export type DispatchRow = {
   id: string;
   supplier_id: string;
   number: number;
+  /** The number of its challan, printed on it and on its bill (null for dispatches made before the series began). */
+  challan_no?: number | null;
   status: DispatchStatus;
   due_on: string;
   note: string | null;
@@ -241,7 +243,7 @@ export async function loadDispatches(supplierId: string, limit = 40): Promise<Di
   const db = await supplierDb();
   const { data, error } = await db
     .from("supplier_dispatches")
-    .select("id, supplier_id, number, status, due_on, note, vehicle_photo_path, created_at, closed_at, received_at, labels_run_at, labels_error")
+    .select("id, supplier_id, number, challan_no, status, due_on, note, vehicle_photo_path, created_at, closed_at, received_at, labels_run_at, labels_error")
     .eq("supplier_id", supplierId)
     .order("number", { ascending: false })
     .limit(limit);
@@ -283,7 +285,7 @@ export async function loadDispatch(id: string): Promise<DispatchDetail | null> {
   const db = await supplierDb();
   const { data: dispatch } = await db
     .from("supplier_dispatches")
-    .select("id, supplier_id, number, status, due_on, note, vehicle_photo_path, created_at, closed_at, received_at, labels_run_at, labels_error")
+    .select("id, supplier_id, number, challan_no, status, due_on, note, vehicle_photo_path, created_at, closed_at, received_at, labels_run_at, labels_error")
     .eq("id", id)
     .maybeSingle();
   if (!dispatch) return null;

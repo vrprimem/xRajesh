@@ -13,6 +13,8 @@ import { cancelInvoice, makeInvoice, saveBillDetails } from "@/server/actions/in
 export type BillDispatch = {
   id: string;
   number: number;
+  /** Its challan number, filled in when its bill is made. */
+  challan_no?: number | null;
   status: string;
   closed_at: string | null;
   cartons: { product_id: string; status: string; units: number }[];
@@ -281,7 +283,7 @@ export function InvoicePanel({
                   <div className="mt-1.5 flex justify-end">
                     <button
                       type="button"
-                      onClick={() => (blocked ? toast.show(missing.length ? `Add ${missing.join(", ")} in the bill details first` : "Add the missing price, HSN or GST first", "bad") : (setAsking(d.id), setChallan("")))}
+                      onClick={() => (blocked ? toast.show(missing.length ? `Add ${missing.join(", ")} in the bill details first` : "Add the missing price, HSN or GST first", "bad") : (setAsking(d.id), setChallan(d.challan_no ? String(d.challan_no) : "")))}
                       className={buttonClass(blocked ? "row" : "primary")}
                     >
                       Make bill

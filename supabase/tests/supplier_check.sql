@@ -1773,6 +1773,15 @@ begin
   assert blocked, 'a new dispatch cannot have the same pieces of a product at two weights';
   -- That dispatch was only for this check: the checks below expect d_x to be the newest.
   reset role;
+  -- Challan numbers: none until a series is started, then each new dispatch takes the next.
+  assert (select challan_no from public.supplier_dispatches where id = dd) is null, 'no challan number before the series starts';
+  update public.supplier_dispatches set challan_no = 14 where id = dd;
+  set local role authenticated;
+  d_w := public.supplier_dispatch_create(s_a, current_date + 3, 'challan check', jsonb_build_array(jsonb_build_object('product_id', p_a, 'cartons', 1)));
+  reset role;
+  assert (select challan_no from public.supplier_dispatches where id = d_w) = 15, 'the next dispatch takes challan 15';
+  assert (select challan_no from public.supplier_dispatches where id = d_x) is null, 'older dispatches stay without';
+  delete from public.supplier_dispatches where id = d_w;
   delete from public.supplier_dispatches where id = dd;
   set local role authenticated;
   blocked := false;

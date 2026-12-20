@@ -156,7 +156,7 @@ export function DispatchPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <DispatchStatusChip status={d.status} />
           <p className="t-caption">
-            Due {formatDate(d.due_on)}
+            {d.challan_no ? `Challan no. ${d.challan_no} · ` : ""}Due {formatDate(d.due_on)}
             {d.closed_at ? ` · closed ${formatDateTime(d.closed_at)}` : ""}
             {d.received_at ? ` · received ${formatDateTime(d.received_at)}` : ""}
           </p>
