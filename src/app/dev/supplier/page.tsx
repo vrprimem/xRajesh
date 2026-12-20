@@ -386,8 +386,17 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
 
       {view === "sentdispatch" ? (
         <>
-          <PageTitle title="Dispatch 9" />
-          <DispatchPanel detail={SENT_DETAIL} who={panelWho} base="/dev/supplier" photos={PHOTOS} products={BIG_PRODUCTS} deletedHref="/dev/supplier?view=vrprime" />
+          <PageTitle title="B-01" />
+          <DispatchPanel
+            detail={{ ...SENT_DETAIL, dispatch: { ...SENT_DETAIL.dispatch, number: 19, challan_no: 1 } }}
+            who={panelWho}
+            base="/dev/supplier"
+            photos={PHOTOS}
+            products={BIG_PRODUCTS}
+            deletedHref="/dev/supplier?view=vrprime"
+            bill={panelWho === "scanner" ? undefined : { supplierId: "demo", bill: sp.bill === "made" ? { id: "demo", no: "B-01" } : null, invoices: "/dev/supplier?view=invoices" }}
+            demo
+          />
         </>
       ) : null}
 

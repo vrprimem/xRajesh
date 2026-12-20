@@ -6,6 +6,7 @@ import { PageTitle, buttonClass } from "@/components/ui";
 import { canManage, requireUser } from "@/lib/auth";
 import { loadDispatch, loadProductPhotos, loadSupplier } from "@/server/supplier-data";
 import { dispatchName } from "@/lib/series";
+import { loadDispatchBill } from "@/server/invoice-data";
 
 export const metadata: Metadata = { title: "Dispatch" };
 
@@ -17,7 +18,7 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
   if (!canManage(user)) notFound();
   const { id, dispatchId } = await params;
   if (!UUID.test(id) || !UUID.test(dispatchId)) notFound();
-  const [supplier, detail, photos] = await Promise.all([loadSupplier(id), loadDispatch(dispatchId), loadProductPhotos(id)]);
+  const [supplier, detail, photos, made] = await Promise.all([loadSupplier(id), loadDispatch(dispatchId), loadProductPhotos(id), loadDispatchBill(id, dispatchId)]);
   if (!supplier) notFound();
   // Gone (deleted for good, also right after "Delete permanently" here): the supplier's page, with the dispatches left.
   if (!detail) redirect(`/suppliers/${id}`);
@@ -32,7 +33,9 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
           </Link>
         }
       />
-      <DispatchPanel detail={detail} who="vrprime" base={`/suppliers/${id}/dispatches`} photos={photos} deletedHref={`/suppliers/${id}`} />
+      <DispatchPanel detail={detail} who="vrprime" base={`/suppliers/${id}/dispatches`} photos={photos} deletedHref={`/suppliers/${id}`}
+        bill={{ supplierId: id, bill: made, invoices: `/suppliers/${id}/invoices` }}
+      />
     </>
   );
 }

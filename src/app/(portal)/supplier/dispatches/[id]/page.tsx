@@ -7,6 +7,7 @@ import { requirePortalUser } from "@/lib/auth";
 import { latestDispatch } from "@/lib/supplier";
 import { loadDispatch, loadDispatches, loadProductPhotos, loadProducts } from "@/server/supplier-data";
 import { dispatchName } from "@/lib/series";
+import { loadDispatchBill } from "@/server/invoice-data";
 
 export const metadata: Metadata = { title: "Dispatch" };
 
@@ -24,6 +25,8 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
   if (detail.dispatch.supplier_id !== user.supplierId) notFound();
   // The warehouse person sees only the newest dispatch made.
   if (!owner && latestDispatch(await loadDispatches(user.supplierId))?.id !== id) redirect("/supplier/dispatches");
+  // The bill goes beside the challan for the owner; the warehouse person does not see bills.
+  const bill = owner ? { supplierId: user.supplierId, bill: await loadDispatchBill(user.supplierId, id), invoices: "/supplier/invoices" } : undefined;
   return (
     <>
       <PageTitle
@@ -34,7 +37,7 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
           </Link>
         }
       />
-      <DispatchPanel detail={detail} who={owner ? "owner" : "scanner"} base="/supplier/dispatches" photos={photos} products={products} />
+      <DispatchPanel detail={detail} who={owner ? "owner" : "scanner"} base="/supplier/dispatches" photos={photos} products={products} bill={bill} />
     </>
   );
 }

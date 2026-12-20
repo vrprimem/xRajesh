@@ -93,6 +93,22 @@ export type ProduceRow = {
   responded_at: string | null;
 };
 
+/**
+ * Every row of a query. The database's API sends at most 1,000 rows a request (more are dropped without an error), so
+ * this asks page by page until a page comes back empty. `page` gets the rows to ask for and must order by a unique key.
+ */
+export async function everyRow<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: DbErr }>, max = 200000): Promise<{ data: T[] | null; error: DbErr }> {
+  const out: T[] = [];
+  while (out.length < max) {
+    const { data, error } = await page(out.length, out.length + 999);
+    if (error) return { data: null, error };
+    const rows = (data ?? []) as T[];
+    if (!rows.length) break;
+    out.push(...rows);
+  }
+  return { data: out, error: null };
+}
+
 export const soft = <T,>(what: string, error: DbErr, data: T | null, fallback: T): T => {
   if (error && !notInstalled(error)) logError(`supplier ${what}`, error);
   return data ?? fallback;
@@ -137,7 +153,7 @@ export async function loadReport(supplierId: string, from: string, to: string): 
   const dispatches = soft("report dispatches", error, data as ReportData["dispatches"] | null, []);
   const [cartons, products] = await Promise.all([
     dispatches.length
-      ? db.from("supplier_cartons").select("dispatch_id, product_id, units, inbound_status").in("dispatch_id", dispatches.map((d) => d.id)).eq("status", "loaded").limit(100000)
+      ? everyRow((a, b) => db.from("supplier_cartons").select("dispatch_id, product_id, units, inbound_status").in("dispatch_id", dispatches.map((d) => d.id)).eq("status", "loaded").order("id").range(a, b))
       : Promise.resolve({ data: [], error: null }),
     db.from("supplier_products").select("id, name").eq("supplier_id", supplierId).limit(5000),
   ]);
@@ -251,10 +267,10 @@ export async function loadDispatches(supplierId: string, limit = 40): Promise<Di
   if (!rows.length) return [];
   const ids = rows.map((d) => d.id);
   const [lines, cartons, products, requests] = await Promise.all([
-    db.from("supplier_dispatch_lines").select("dispatch_id, product_id, carton_type, units_per_carton, cartons, weight_per_carton").in("dispatch_id", ids).limit(10000),
-    db.from("supplier_cartons").select("dispatch_id, product_id, carton_type, status, units, void_reason, inbound_status, inbound_at, weight_per_carton").in("dispatch_id", ids).limit(100000),
+    everyRow((a, b) => db.from("supplier_dispatch_lines").select("dispatch_id, product_id, carton_type, units_per_carton, cartons, weight_per_carton").in("dispatch_id", ids).order("dispatch_id").order("product_id").order("carton_type").range(a, b)),
+    everyRow((a, b) => db.from("supplier_cartons").select("dispatch_id, product_id, carton_type, status, units, void_reason, inbound_status, inbound_at, weight_per_carton").in("dispatch_id", ids).order("id").range(a, b)),
     db.from("supplier_products").select("id, name").eq("supplier_id", supplierId).limit(5000),
-    db.from("supplier_label_requests").select("dispatch_id, product_id, carton_type, units, weight").in("dispatch_id", ids).is("done_carton", null).limit(20000),
+    everyRow((a, b) => db.from("supplier_label_requests").select("dispatch_id, product_id, carton_type, units, weight").in("dispatch_id", ids).is("done_carton", null).order("id").range(a, b)),
   ]);
   const names = new Map(((products.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const lineRows = soft("dispatch lines", lines.error, lines.data as { dispatch_id: string; product_id: string; carton_type: CartonType; units_per_carton: number; cartons: number; weight_per_carton: number | null }[] | null, []).map((l) => ({

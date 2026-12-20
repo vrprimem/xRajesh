@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
+import { BillButton, type DispatchBill } from "@/components/supplier/bill-button";
 import { AddProducts } from "@/components/supplier/dispatch-edit";
 import { LabelGroups } from "@/components/supplier/label-groups";
 import { WithPhoto } from "@/components/supplier/product-photo";
@@ -56,6 +57,8 @@ export function DispatchPanel({
   photos = {},
   products = [],
   deletedHref,
+  bill,
+  demo = false,
 }: {
   detail: DispatchDetail;
   who: "owner" | "scanner" | "vrprime";
@@ -63,6 +66,9 @@ export function DispatchPanel({
   photos?: Record<string, string>;
   products?: ProductRow[];
   deletedHref?: string;
+  /** The bill beside the challan: for the supplier's owner and VRPRIME's admins only (not the warehouse person). */
+  bill?: DispatchBill;
+  demo?: boolean;
 }) {
   const { dispatch: d, lines, cartons, photoUrl } = detail;
   const router = useRouter();
@@ -211,6 +217,7 @@ export function DispatchPanel({
                 Download challan (PDF)
               </a>
             ) : null}
+            {sent && bill ? <BillButton dispatch={d} data={bill} demo={demo} /> : null}
             {shortChallan && supplierSide ? (
               <a href={`${base}/${d.id}/challan`} download className={buttonClass("outline")}>
                 Challan for the {formatNumber(counts.loaded)} scanned {counts.loaded === 1 ? "carton" : "cartons"} (PDF)

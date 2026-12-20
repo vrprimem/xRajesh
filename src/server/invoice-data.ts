@@ -36,3 +36,16 @@ export async function loadInvoice(supplierId: string, id: string): Promise<Invoi
   const { data: lines } = await db.from("supplier_invoice_lines").select("*").eq("invoice_id", id).limit(5000);
   return readInvoices([data], lines ?? [])[0] ?? null;
 }
+
+/** The bill in force for a dispatch (not a cancelled one), for the button beside its challan. None for the warehouse person. */
+export async function loadDispatchBill(supplierId: string, dispatchId: string): Promise<{ id: string; no: string } | null> {
+  const db = await supplierDb();
+  const { data } = await db
+    .from("supplier_invoices")
+    .select("id, invoice_no")
+    .eq("supplier_id", supplierId)
+    .eq("dispatch_id", dispatchId)
+    .eq("status", "issued")
+    .maybeSingle();
+  return data ? { id: String(data.id), no: String(data.invoice_no) } : null;
+}
