@@ -5,6 +5,7 @@ import { useToast } from "@/components/toast";
 import { Card, buttonClass } from "@/components/ui";
 import { matchesSearch } from "@/components/supplier/product-picker";
 import { formatDate } from "@/lib/format";
+import { priceWithGst, rateFromPrice } from "@/lib/invoice";
 import { margin, pieceCost, rupees, type PriceRow } from "@/lib/pricing";
 import type { RecipeLine } from "@/lib/supplies";
 import { savePrice } from "@/server/actions/pricing";
@@ -62,16 +63,20 @@ export function PricingPanel({
   const margins = products.filter((p) => p.active).map((p) => margin(p.price, costs.get(p.id)?.cost ?? null)?.pct).filter((x): x is number => typeof x === "number");
   const avg = margins.length ? Math.round((margins.reduce((a, b) => a + b, 0) / margins.length) * 10) / 10 : null;
 
+  // A product's price is typed and shown with GST, as on the seller's bills; the price list keeps the rate before GST,
+  // which the bill adds GST to (the user, 2026-12-20). A supply's price stays as typed.
+  const withGst = (r: PriceRow, n: number) => (r.kind === "product" ? priceWithGst(n, r.gst_pct ?? 0) : n);
   const open = (r: PriceRow) => {
     setEditing(r.id);
-    setPrice(r.price === null ? "" : String(r.price));
+    setPrice(r.price === null ? "" : r.kind === "product" ? withGst(r, r.price).toFixed(2) : String(r.price));
     setGst(r.gst_pct === null ? "18" : String(r.gst_pct));
   };
   const save = (r: PriceRow) => {
-    const p = Number(price.replace(/,/g, ""));
+    const typed = Number(price.replace(/,/g, ""));
     const g = Number(gst || 0);
-    if (!price.trim() || !Number.isFinite(p) || p < 0) return toast.show("Enter the price: a number from 0", "bad");
+    if (!price.trim() || !Number.isFinite(typed) || typed < 0) return toast.show("Enter the price: a number from 0", "bad");
     if (!Number.isFinite(g) || g < 0 || g > 40) return toast.show("GST is 0 to 40%", "bad");
+    const p = r.kind === "product" ? rateFromPrice(typed, g) : typed;
     const apply = () => {
       setRows((all) => all.map((x) => (x.id === r.id ? { ...x, price: p, gst_pct: g, prev_price: x.price !== p && x.price !== null ? x.price : x.prev_price, prev_from: x.price !== p && x.price !== null ? x.from_day : x.prev_from, from_day: new Date().toISOString().slice(0, 10) } : x)));
       setEditing(null);
@@ -150,16 +155,17 @@ export function PricingPanel({
                     ) : null}
                     {r.prev_price !== null && r.from_day ? (
                       <p className="t-caption tabular-nums">
-                        was {rupees(r.prev_price)} before {formatDate(r.from_day)}
+                        was {r.kind === "product" ? `rate ${rupees(r.prev_price)}` : rupees(r.prev_price)} before {formatDate(r.from_day)}
                       </p>
                     ) : null}
                   </div>
                   <div className="text-right">
-                    <p className={`text-[17px] font-semibold tabular-nums ${r.price === null ? "text-faint" : "text-ink"}`}>{r.price === null ? "No price" : rupees(r.price)}</p>
-                    <p className="t-caption">
+                    <p className={`text-[17px] font-semibold tabular-nums ${r.price === null ? "text-faint" : "text-ink"}`}>{r.price === null ? "No price" : rupees(withGst(r, r.price))}</p>
+                    <p className="t-caption tabular-nums">
                       per {per}
-                      {r.gst_pct !== null && r.price !== null ? ` · GST ${r.gst_pct}%` : ""}
+                      {r.gst_pct !== null && r.price !== null ? (r.kind === "product" ? ` · with ${r.gst_pct}% GST` : ` · GST ${r.gst_pct}%`) : ""}
                     </p>
+                    {r.kind === "product" && r.price !== null ? <p className="t-caption tabular-nums">rate ₹{r.price} before GST</p> : null}
                   </div>
                 </div>
                 {editing === r.id ? (
@@ -173,12 +179,17 @@ export function PricingPanel({
                   >
                     <div className="relative">
                       <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">₹</span>
-                      <input autoFocus className="input w-32 pl-7" inputMode="decimal" aria-label={`Price per ${per}`} placeholder={`per ${per}`} value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ""))} />
+                      <input autoFocus className="input w-32 pl-7" inputMode="decimal" aria-label={r.kind === "product" ? `Price per ${per} with GST` : `Price per ${per}`} placeholder={r.kind === "product" ? "with GST" : `per ${per}`} value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.,]/g, ""))} />
                     </div>
                     <div className="relative">
                       <input className="input w-24 pr-14" inputMode="decimal" aria-label="GST percent" value={gst} onChange={(e) => setGst(e.target.value.replace(/[^\d.]/g, ""))} />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-muted">% GST</span>
                     </div>
+                    {r.kind === "product" && Number(price.replace(/,/g, "")) > 0 && gst !== "" ? (
+                      <span className="t-caption w-full text-right tabular-nums">
+                        = rate ₹{rateFromPrice(Number(price.replace(/,/g, "")), Number(gst))} + {gst}% GST
+                      </span>
+                    ) : null}
                     <button type="submit" disabled={pending} className={buttonClass("primary")}>
                       {pending ? "Saving…" : "Save"}
                     </button>
@@ -197,7 +208,7 @@ export function PricingPanel({
             );
           })}
         </ul>
-        <p className="t-caption mt-3">Prices here are before GST. To type a product&apos;s price with GST, as on your bills, use Products on the bill on the Invoices page. A change keeps the old price with its date, so bills can use the price of the day.</p>
+        <p className="t-caption mt-3">A product&apos;s price is typed with GST, as on your bills: the GST is taken off and the rate before it is kept, so the bill comes back to the same price. Supplies are as typed. A change keeps the old price with its date, so bills can use the price of the day.</p>
       </Card>
     </div>
   );

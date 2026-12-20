@@ -1,7 +1,7 @@
 // The tax invoice as an A4 PDF, laid out like the seller's own bills (the user, 2026-12-20, BIGICON's BI/26-27/106):
 // the seller's name large with its address, GSTIN and PAN; the invoice number; date, due date, place of supply,
-// payment terms, total quantity and the challan; bill to and ship to; each line with HSN, quantity, the price with GST,
-// the rate before it, GST and the amount; GST by HSN; subtotal, CGST and SGST (or IGST), round off and the total due;
+// payment terms, total quantity and the challan; bill to and ship to; each line with HSN, quantity, the rate before GST,
+// GST and the amount (no price with GST: the user, 2026-12-20); GST by HSN; subtotal, CGST and SGST (or IGST), round off and the total due;
 // the amount in words; the bank, notes and the signature. Drawn with the built-in PDF fonts, so it prints sharp; the ₹
 // sign, which they lack, is drawn as a shape. A cancelled bill says so across every page. Plain TypeScript for
 // `node --test`.
@@ -127,8 +127,6 @@ const addDays = (day: string, n: number) => {
 const pcs = (n: number) => new Intl.NumberFormat("en-IN").format(n);
 const rateText = (n: number) => new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
 const stateName = (gstin: string) => gstinState(gstin).replace(/^\d+\s*/, "");
-/** The price a piece with GST, as the seller quoted it. */
-export const withGst = (rate: number, gst: number) => paisa(rate * (1 + gst / 100));
 
 /** Seller, invoice number, facts and the parties. Returns where the lines start. */
 function drawHead(page: PDFPage, f: Fonts, inv: Invoice): number {
@@ -201,14 +199,13 @@ function drawHead(page: PDFPage, f: Fonts, inv: Invoice): number {
 }
 
 /** Column edges of the lines: the description's left, the others' right. */
-const C = { sl: M, desc: M + 24, hsn: 300, qty: 356, price: 404, rate: 450, gst: 478, amt: W - M };
+const C = { sl: M, desc: M + 24, hsn: 330, qty: 392, rate: 450, gst: 484, amt: W - M };
 
 function drawLines(page: PDFPage, f: Fonts, lines: Invoice["lines"], top: number): number {
   label(page, "Sl", C.sl, top, f);
   label(page, "Description", C.desc, top, f);
   label(page, "HSN", C.hsn, top, f, "right");
   label(page, "Qty", C.qty, top, f, "right");
-  label(page, "Price", C.price, top, f, "right");
   label(page, "Rate", C.rate, top, f, "right");
   label(page, "GST", C.gst, top, f, "right");
   label(page, "Amount", C.amt, top, f, "right");
@@ -218,7 +215,6 @@ function drawLines(page: PDFPage, f: Fonts, lines: Invoice["lines"], top: number
     put(page, fit(l.product, f.regular, 9.5, C.hsn - C.desc - 48), C.desc, y, 9.5, f.regular);
     put(page, l.hsn, C.hsn, y, 8.5, f.regular, INK, "right");
     put(page, `${pcs(l.qty)} PCS`, C.qty, y, 8.5, f.regular, INK, "right");
-    money(page, inr(withGst(l.rate, l.gst_pct)), C.price, y, 8.5, f.regular);
     money(page, rateText(l.rate), C.rate, y, 8.5, f.regular);
     put(page, `${l.gst_pct}%`, C.gst, y, 8.5, f.regular, INK, "right");
     money(page, inr(l.amount), C.amt, y, 9, f.bold, INK, "right", true);

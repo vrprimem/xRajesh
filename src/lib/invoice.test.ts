@@ -153,7 +153,7 @@ test("the PDF: parties, lines, sums in figures and words, signature", async () =
   assert.equal(doc.getPageCount(), 1);
   const s = strings(doc, doc.getPage(0));
   assert.ok(s.includes("CHALLAN NO.") && s.includes("1042 (dispatch 13)"), "the challan number on the bill, with its dispatch");
-  for (const want of ["TAX INVOICE", "RAJESH ENTERPRISES", "VRPRIME", "RE/26-27/001", "12 Dec 2026", "Product 3", "CGST @ 9%", "SGST @ 9%", "2,301.00", "Rupees Two Thousand Three Hundred One Only", "AUTHORISED SIGNATORY", "Maharashtra", "PAN AAPFU0939F", "7.67"]) {
+  for (const want of ["TAX INVOICE", "RAJESH ENTERPRISES", "VRPRIME", "RE/26-27/001", "12 Dec 2026", "Product 3", "CGST @ 9%", "SGST @ 9%", "2,301.00", "Rupees Two Thousand Three Hundred One Only", "AUTHORISED SIGNATORY", "Maharashtra", "PAN AAPFU0939F", "6.50"]) {
     assert.ok(s.some((x) => x.includes(want)), `has ${want}`);
   }
   assert.ok(!s.includes("IGST"), "same state: no IGST");
