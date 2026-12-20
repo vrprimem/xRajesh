@@ -104,7 +104,7 @@ export function challanTotals(rows: readonly ChallanRow[]): ChallanTotals {
  * One page of the form, with the day and time filled in, and these rows (numbered from `first`). `totals` goes in a
  * row under the table: the last page carries the sum of every line, on all pages.
  */
-function drawPage(page: PDFPage, f: Fonts, date: string, time: string, rows: ChallanRow[], first: number, pageNo: number, pages: number, totals: ChallanTotals | null, challanNo: number | null) {
+function drawPage(page: PDFPage, f: Fonts, date: string, time: string, rows: ChallanRow[], first: number, pageNo: number, pages: number, totals: ChallanTotals | null, challanNo: string | null) {
   // Head.
   text(page, "BIGICON", 52, 74, 30, f.bold);
   text(page, "Stock Receipt Challan", 52, 152, 32.5, f.bold);
@@ -126,7 +126,7 @@ function drawPage(page: PDFPage, f: Fonts, date: string, time: string, rows: Cha
     borderWidth: 0.8,
   });
   // The dispatch's challan number, in its box.
-  if (challanNo) text(page, String(challanNo), 347, 262, 20, f.bold, INK, "center");
+  if (challanNo) text(page, challanNo, 347, 262, 20, f.bold, INK, "center");
   page.drawRectangle({ x: X(750), y: Y(255), width: X(1081) - X(750), height: X(255 - 202), color: FILL });
   text(page, "job work", 785, 238, 12, f.bold);
   line(page, 898, 229, 934, 229, 1, TEAL);
@@ -211,7 +211,7 @@ export function sentOn(iso: string): { date: string; time: string } {
 }
 
 /** The filled-in challan: nine products a page, as many pages as needed. */
-export async function challanPdf(rows: ChallanRow[], meta: { sentAt: string; title: string; challanNo?: number | null }): Promise<Uint8Array> {
+export async function challanPdf(rows: ChallanRow[], meta: { sentAt: string; title: string; challanNo?: string | null }): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(pdfText(meta.title));
   doc.setCreator("VRPRIME Supplier Portal");

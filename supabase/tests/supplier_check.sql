@@ -2315,6 +2315,69 @@ begin
     'a product''s own bill title and GST';
   perform public.supplier_bill_group_delete(s_a, g_bill);
   assert (select group_id is null and hsn = '38089' from public.supplier_product_bill where product_id = p_a2), 'a deleted bill name: its products keep their own';
+
+  -- The B series: a dispatch with challan number 3 is B-03, and so are its challan and its bill.
+  perform public.supplier_invoice_cancel(s_a, q, 'series');
+  reset role;
+  update public.supplier_dispatches set challan_no = 3 where id = d_inv;
+  assert private.series_code(3) = 'B-03' and private.series_code(100) = 'B-100', 'series codes';
+  perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  q := public.supplier_invoice_make(s_a, d_inv, null);
+  assert (select invoice_no = 'B-03' and challan_no = 'B-03' from public.supplier_invoices where id = q), 'in the series: bill and challan are the dispatch''s code, nothing typed';
+  perform public.supplier_invoice_cancel(s_a, q, 'again');
+  q := public.supplier_invoice_make(s_a, d_inv, 'ignored');
+  assert (select invoice_no = 'B-03-R1' and challan_no = 'B-03' from public.supplier_invoices where id = q), 'made again after a cancelled one: -R1';
+
+  -- Payments: VRPRIME's admins only.
+  blocked := false;
+  begin
+    perform public.vrprime_payment_add(s_a, current_date, 0, 'bank', null, null);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a payment of 0 is refused';
+  blocked := false;
+  begin
+    perform public.vrprime_payment_add(s_a, current_date + 1, 100, 'bank', null, null);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a payment cannot be dated ahead';
+  blocked := false;
+  begin
+    perform public.vrprime_payment_add(s_a, current_date, 100, 'card', null, null);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a payment needs a known way of paying';
+  q := public.vrprime_payment_add(s_a, current_date - 1, 50000.456, 'upi', '  UTR123  ', '');
+  assert (select amount = 50000.46 and mode = 'upi' and reference = 'UTR123' and note is null and source = 'manual' and created_by = u_adm
+    from public.vrprime_supplier_payments where id = q), 'a payment typed in, to the paisa';
+  reset role;
+  insert into public.vrprime_supplier_payments (supplier_id, paid_on, amount, source, bank_ref) values (s_a, current_date, 25000, 'bank', 'BANK-1');
+  blocked := false;
+  begin
+    insert into public.vrprime_supplier_payments (supplier_id, paid_on, amount, source, bank_ref) values (s_a, current_date, 25000, 'bank', 'BANK-1');
+  exception when unique_violation then blocked := true;
+  end;
+  assert blocked, 'a bank payment is counted once';
+  blocked := false;
+  begin
+    insert into public.vrprime_supplier_payments (supplier_id, paid_on, amount, source) values (s_a, current_date, 1, 'bank');
+  exception when check_violation then blocked := true;
+  end;
+  assert blocked, 'a bank payment carries the bank''s id';
+  perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  assert (select count(*) from public.vrprime_supplier_payments where supplier_id = s_a) = 2, 'VRPRIME''s admin reads the payments';
+  blocked := false;
+  begin
+    perform public.vrprime_payment_delete(s_a, (select id from public.vrprime_supplier_payments where bank_ref = 'BANK-1'));
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a payment from the bank cannot be taken out';
+  perform public.vrprime_payment_delete(s_a, q);
+  assert (select count(*) from public.vrprime_supplier_payments where supplier_id = s_a) = 1, 'a typed payment can be taken out';
+  q := public.vrprime_payment_add(s_a, current_date, 100, 'cash', null, 'kept');
+  assert (select sum(pieces) = 27 and sum(cartons) = 3 from public.vrprime_accounts_dispatched(s_a) where dispatch_id = d_inv), 'the accounts page sees what each dispatch carried';
   reset role;
   foreach u_pick in array array[u_scan, u_oth] loop
     perform set_config('request.jwt.claims', json_build_object('sub', u_pick, 'role', 'authenticated')::text, true);
@@ -2340,6 +2403,31 @@ begin
     exception when insufficient_privilege then blocked := true;
     end;
     assert blocked, 'others cannot make a bill name';
+    reset role;
+  end loop;
+  -- Payments are for VRPRIME's admins: not the supplier's owner, warehouse person or anyone else.
+  foreach u_pick in array array[u_raj, u_scan, u_oth] loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u_pick, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    assert (select count(*) from public.vrprime_supplier_payments) = 0, 'only VRPRIME''s admins read payments';
+    blocked := false;
+    begin
+      perform public.vrprime_payment_add(s_a, current_date, 100, 'bank', null, null);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'only VRPRIME''s admins add payments';
+    blocked := false;
+    begin
+      perform public.vrprime_payment_delete(s_a, q);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'only VRPRIME''s admins take payments out';
+    blocked := false;
+    begin
+      perform public.vrprime_accounts_dispatched(s_a);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'only VRPRIME''s admins read the accounts';
     reset role;
   end loop;
 

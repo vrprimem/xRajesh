@@ -97,6 +97,9 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
             <Link href={`${base}/invoices`} className={buttonClass("outline")}>
               Tax invoices
             </Link>
+            <Link href={`${base}/accounts`} className={buttonClass("outline")}>
+              Accounts
+            </Link>
             <Link href={`${base}/products`} className={buttonClass("outline")}>
               Products
             </Link>

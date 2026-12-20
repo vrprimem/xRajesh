@@ -1,6 +1,7 @@
 import "server-only";
 import { challanCut, challanPdf, challanRows } from "@/lib/challan-pdf";
 import type { DispatchDetail, ProductRow } from "@/server/supplier-data";
+import { dispatchName, seriesCode } from "@/lib/series";
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 
@@ -16,7 +17,7 @@ export async function challanDownload(detail: DispatchDetail, supplierName: stri
   const cut = challanCut(dispatch, cartons, new Date().toISOString());
   if (!cut) return text("Scan the cartons first: the challan has the cartons scanned.", 404);
   const skus = new Map(products.map((p) => [p.id, p.master_code]));
-  const bytes = await challanPdf(challanRows(cut.cartons, skus), { sentAt: cut.sentAt, title: `${supplierName} dispatch ${dispatch.number} challan`, challanNo: dispatch.challan_no ?? null });
+  const bytes = await challanPdf(challanRows(cut.cartons, skus), { sentAt: cut.sentAt, title: `${supplierName} ${dispatchName(dispatch)} challan`, challanNo: dispatch.challan_no ? seriesCode(dispatch.challan_no) : null });
   const safe = supplierName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "supplier";
   return new Response(bytes as unknown as BodyInit, {
     headers: {

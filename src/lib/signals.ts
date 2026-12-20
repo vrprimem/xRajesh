@@ -5,6 +5,7 @@
 
 import { addDays, formatNumber } from "./format.ts";
 import { dayName, isHeld, linePlans, liveTargets, type Forecast, type TargetStatus } from "./forecast.ts";
+import { dispatchName } from "./series.ts";
 
 export type Light = "bad" | "warn" | "ok";
 export type Signal = { key: string; light: Light; title: string; sub?: string; value?: string; valueSub?: string; href?: string; tags?: string[]; /** Opens a card when tapped. */ opens?: boolean };
@@ -76,7 +77,7 @@ export function dispatchSignals(list: readonly DispatchLite[], today: string, la
       rows.push({
         key: `dispatch:${d.id}`,
         light,
-        title: `Dispatch ${d.number}`,
+        title: dispatchName(d),
         sub: `${when} · ${d.status === "loading" ? (lang === "hi" ? "load ho raha hai" : "loading") : lang === "hi" ? "load shuru nahi" : "not loading yet"}`,
         value: `${formatNumber(loaded)}/${formatNumber(planned)}`,
         valueSub: lang === "hi" ? "carton scan" : "cartons",
@@ -84,7 +85,7 @@ export function dispatchSignals(list: readonly DispatchLite[], today: string, la
         tags: ["kind:dispatch", ...(d.due_on <= today ? ["due:today"] : []), ...(d.due_on < today ? ["late"] : []), ...(d.due_on <= addDays(today, 7) ? ["due:week"] : [])],
       });
     } else if (road && d.status === "closed") {
-      rows.push({ key: `dispatch:${d.id}`, light: "ok", title: `Dispatch ${d.number}`, sub: "On the road to the warehouse", value: formatNumber(loaded), valueSub: "cartons", href: href(d.id), tags: ["kind:dispatch", "road"] });
+      rows.push({ key: `dispatch:${d.id}`, light: "ok", title: dispatchName(d), sub: "On the road to the warehouse", value: formatNumber(loaded), valueSub: "cartons", href: href(d.id), tags: ["kind:dispatch", "road"] });
     }
   }
   return rows;

@@ -8,6 +8,7 @@ import { BillProducts } from "@/components/supplier/bill-products";
 import { BILL_FIELDS, billAs, billLines, priceWithGst, detailsMissing, gstinState, gstinStatus, inr, invoiceSums, readyToBill, type BillDetails, type BillGroup, type Invoice, type ProductBill } from "@/lib/invoice";
 import type { PriceRow } from "@/lib/pricing";
 import { cancelInvoice, makeInvoice, saveBillDetails } from "@/server/actions/invoices";
+import { dispatchName, seriesCode } from "@/lib/series";
 
 /** A dispatch as the bill screen needs it: its cartons with their state. */
 export type BillDispatch = {
@@ -226,7 +227,7 @@ export function InvoicePanel({
               <li key={d.id} className="py-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[15px] font-medium text-ink">Dispatch {d.number}</p>
+                    <p className="text-[15px] font-medium text-ink">{dispatchName(d)}</p>
                     <p className="t-caption tabular-nums">
                       {d.closed_at ? `Sent ${formatDate(day(d.closed_at))} · ` : ""}
                       {pcs(lines.reduce((n, l) => n + l.cartons, 0))} cartons · {pcs(lines.reduce((n, l) => n + l.qty, 0))} pcs · {lines.length} {lines.length === 1 ? "product" : "products"}
@@ -249,7 +250,7 @@ export function InvoicePanel({
                       make(d);
                     }}
                   >
-                    <p className="text-[14px] font-semibold text-ink">On the bill for dispatch {d.number}</p>
+                    <p className="text-[14px] font-semibold text-ink">On the bill for {dispatchName(d)}</p>
                     <ul className="divide-y divide-line-soft rounded-lg border border-line-soft">
                       {onBill.lines.map((l) => (
                         <li key={l.line_no} className="flex items-start justify-between gap-3 px-3 py-2">
@@ -264,12 +265,20 @@ export function InvoicePanel({
                         </li>
                       ))}
                     </ul>
-                    <label className="flex flex-col gap-1">
-                      <span className="text-[14px] font-semibold text-ink">Challan no. of this dispatch</span>
-                      <input autoFocus className="input max-w-xs" maxLength={60} placeholder="e.g. 1042" value={challan} onChange={(e) => setChallan(e.target.value)} />
-                      <span className="t-caption">Printed on the bill next to the dispatch, so the bill and the challan match.</span>
-                    </label>
-                    <p className="t-caption">The bill gets the next number and can&apos;t be changed later, only cancelled.</p>
+                    {d.challan_no ? (
+                      <p className="text-[14px] text-ink">
+                        Bill no. and challan no.: <b>{seriesCode(d.challan_no)}</b>, the same as the dispatch. It can&apos;t be changed later, only cancelled.
+                      </p>
+                    ) : (
+                      <>
+                        <label className="flex flex-col gap-1">
+                          <span className="text-[14px] font-semibold text-ink">Challan no. of this dispatch</span>
+                          <input autoFocus className="input max-w-xs" maxLength={60} placeholder="e.g. 1042" value={challan} onChange={(e) => setChallan(e.target.value)} />
+                          <span className="t-caption">Printed on the bill next to the dispatch, so the bill and the challan match.</span>
+                        </label>
+                        <p className="t-caption">The bill gets the next number and can&apos;t be changed later, only cancelled.</p>
+                      </>
+                    )}
                     <div className="flex justify-end gap-2">
                       <button type="button" onClick={() => (setAsking(null), setChallan(""))} className={buttonClass("ghost")}>
                         Back
@@ -283,7 +292,7 @@ export function InvoicePanel({
                   <div className="mt-1.5 flex justify-end">
                     <button
                       type="button"
-                      onClick={() => (blocked ? toast.show(missing.length ? `Add ${missing.join(", ")} in the bill details first` : "Add the missing price, HSN or GST first", "bad") : (setAsking(d.id), setChallan(d.challan_no ? String(d.challan_no) : "")))}
+                      onClick={() => (blocked ? toast.show(missing.length ? `Add ${missing.join(", ")} in the bill details first` : "Add the missing price, HSN or GST first", "bad") : (setAsking(d.id), setChallan(d.challan_no ? seriesCode(d.challan_no) : "")))}
                       className={buttonClass(blocked ? "row" : "primary")}
                     >
                       Make bill
@@ -306,7 +315,7 @@ export function InvoicePanel({
                 <div className="min-w-0">
                   <p className={`text-[15px] font-medium ${inv.status === "cancelled" ? "text-muted line-through" : "text-ink"}`}>{inv.invoice_no}</p>
                   <p className="t-caption tabular-nums">
-                    {formatDate(inv.invoice_day)} · dispatch {inv.dispatch_number}{inv.challan_no ? ` · challan ${inv.challan_no}` : ""} · {inv.interstate ? "IGST" : "CGST + SGST"}
+                    {formatDate(inv.invoice_day)} · {inv.challan_no && inv.invoice_no.startsWith(inv.challan_no) ? `dispatch no. ${inv.dispatch_number}` : `dispatch ${inv.dispatch_number}${inv.challan_no ? ` · challan ${inv.challan_no}` : ""}`} · {inv.interstate ? "IGST" : "CGST + SGST"}
                   </p>
                   {inv.status === "cancelled" ? <p className="t-caption font-semibold text-bad">Cancelled: {inv.cancel_reason}</p> : null}
                 </div>

@@ -164,7 +164,7 @@ function drawHead(page: PDFPage, f: Fonts, inv: Invoice): number {
     ["Place of supply", stateName(p.buyer_gstin) || "-"],
     ...(days !== null ? [["Payment terms", `Net ${days} days`] as [string, string]] : []),
     ["Total quantity", `${pcs(inv.lines.reduce((n, l) => n + l.qty, 0))} PCS`],
-    inv.challan_no ? ["Challan no.", `${inv.challan_no} (dispatch ${inv.dispatch_number})`] : ["Dispatch", `No. ${inv.dispatch_number}`],
+    inv.challan_no ? ["Challan no.", inv.challan_no === inv.invoice_no.replace(/-R\d+$/, "") ? inv.challan_no : `${inv.challan_no} (dispatch ${inv.dispatch_number})`] : ["Dispatch", `No. ${inv.dispatch_number}`],
   ];
   let x = M;
   for (const [k, v] of facts) {

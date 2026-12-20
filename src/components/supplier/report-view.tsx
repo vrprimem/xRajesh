@@ -4,6 +4,7 @@ import { Card, EmptyState, PageTitle, SectionHead, buttonClass } from "@/compone
 import { formatDate, formatNumber, noun, todayIST } from "@/lib/format";
 import { buildReport, shiftMonth, toCsv } from "@/lib/report";
 import type { ReportData } from "@/server/supplier-data";
+import { dispatchName } from "@/lib/series";
 
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 
@@ -86,16 +87,18 @@ export function ReportView({ data, month, base, title, dispatchBase }: { data: R
               </thead>
               <tbody>
                 {r.byDispatch.map((d) => {
-                  const id = data.dispatches.find((x) => x.number === d.number)?.id;
+                  const row = data.dispatches.find((x) => x.number === d.number);
+                  const id = row?.id;
+                  const name = dispatchName(row ?? d);
                   return (
                     <tr key={d.number}>
                       <th scope="row" className="text-left font-semibold">
                         {id ? (
                           <Link href={`${dispatchBase}/${id}`} className="focus-ring underline decoration-line underline-offset-4">
-                            Dispatch {d.number}
+                            {name}
                           </Link>
                         ) : (
-                          `Dispatch ${d.number}`
+                          name
                         )}
                       </th>
                       <td>{formatDate(d.day)}</td>

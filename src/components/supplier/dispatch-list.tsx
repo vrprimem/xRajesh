@@ -8,6 +8,7 @@ import { dueLabel, formatDate, formatNumber, noun, todayIST } from "@/lib/format
 import { istDay } from "@/lib/report";
 import { dispatchCounts, labelsOwed } from "@/lib/supplier";
 import type { DispatchSummary } from "@/server/supplier-data";
+import { dispatchName } from "@/lib/series";
 
 /** Cartons sent this month, and the units: closed and received dispatches only. */
 export function MonthCartons({ dispatches }: { dispatches: DispatchSummary[] }) {
@@ -83,14 +84,14 @@ function DispatchCard({ d, base, who, photos, warehouse, today }: CardProps) {
       <div className="g-pad flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link href={href} className="focus-ring rounded-[6px] text-[20px] font-extrabold underline-offset-4 hover:underline">
-          Dispatch {d.number}
+          {dispatchName(d)}
         </Link>
         <DispatchStatusChip status={d.status} />
       </div>
 
       {stage === "to_load" ? (
         <div className="flex flex-col gap-1.5">
-          <Bar value={c.loaded} max={c.planned} label={`Cartons scanned on dispatch ${d.number}`} />
+          <Bar value={c.loaded} max={c.planned} label={`Cartons scanned on ${dispatchName(d)}`} />
           <p className="text-[15px]">
             <b className="tabular-nums">{formatNumber(c.loaded)}</b> of {formatNumber(c.planned)} {noun(c.planned, "carton")} scanned
           </p>
@@ -103,7 +104,7 @@ function DispatchCard({ d, base, who, photos, warehouse, today }: CardProps) {
       ) : arrival ? (
         <div className="flex flex-col gap-1.5">
           <p className="t-caption">Sent {d.closed_at ? formatDate(istDay(d.closed_at), today) : "-"}</p>
-          <Bar value={arrival.arrived} max={arrival.loaded} label={`Cartons of dispatch ${d.number} scanned in at ${warehouse}`} />
+          <Bar value={arrival.arrived} max={arrival.loaded} label={`Cartons of ${dispatchName(d)} scanned in at ${warehouse}`} />
           <p className="text-[15px]">
             <b className="tabular-nums">{formatNumber(arrival.arrived)}</b> of {formatNumber(arrival.loaded)} {noun(arrival.loaded, "carton")} scanned in at {warehouse}
             {arrival.rejected ? <span className="font-semibold text-bad"> · {formatNumber(arrival.rejected)} rejected</span> : null}

@@ -2,6 +2,8 @@
 // and prices; the pieces are dispatch 13's.
 
 import { billLines, EMPTY_DETAILS, gstinCheck, invoiceSums, type BillDetails, type BillGroup, type Invoice, type ProductBill } from "@/lib/invoice";
+import type { Dispatched, Payment } from "@/lib/accounts";
+import { seriesCode } from "@/lib/series";
 import type { PriceRow } from "@/lib/pricing";
 import type { BillDispatch } from "@/components/supplier/invoice-panel";
 
@@ -51,13 +53,14 @@ const cartons = (product_id: string, count: number, units: number) => Array.from
 export const INVOICE_DISPATCHES: BillDispatch[] = [
   {
     id: "id13",
-    number: 13,
+    number: 19,
+    challan_no: 1,
     status: "closed",
     closed_at: "2026-12-10T11:30:00Z",
     cartons: [...cartons("ip1", 84, 100), ...cartons("ip2", 28, 82), ...cartons("ip3", 18, 82), ...cartons("ip4", 15, 150), ...cartons("ip5", 5, 82), ...cartons("ip6", 6, 82)],
   },
   { id: "id12", number: 12, status: "received", closed_at: "2026-12-03T10:00:00Z", cartons: [...cartons("ip1", 40, 100), ...cartons("ip3", 10, 82)] },
-  { id: "id14", number: 14, status: "loading", closed_at: null, cartons: cartons("ip1", 3, 100) },
+  { id: "id14", number: 20, challan_no: 2, status: "loading", closed_at: null, cartons: cartons("ip1", 3, 100) },
 ];
 
 function bill(seq: number, d: BillDispatch, status: Invoice["status"], day: string): Invoice {
@@ -73,8 +76,8 @@ function bill(seq: number, d: BillDispatch, status: Invoice["status"], day: stri
     id: `inv${seq}`,
     dispatch_id: d.id,
     dispatch_number: d.number,
-    challan_no: String(1030 + d.number),
-    invoice_no: `RE/26-27/${String(seq).padStart(3, "0")}`,
+    challan_no: d.challan_no ? seriesCode(d.challan_no) : String(1030 + d.number),
+    invoice_no: d.challan_no ? seriesCode(d.challan_no) : `RE/26-27/${String(seq).padStart(3, "0")}`,
     invoice_day: day,
     sent_day: day,
     parties: INVOICE_DETAILS,
@@ -90,5 +93,30 @@ function bill(seq: number, d: BillDispatch, status: Invoice["status"], day: stri
 /** Dispatch 12 billed twice: the first bill cancelled, the second live. */
 export const INVOICES: Invoice[] = [bill(2, INVOICE_DISPATCHES[1], "issued", "2026-12-04"), bill(1, INVOICE_DISPATCHES[1], "cancelled", "2026-12-03")];
 
-/** The bill the sample PDF shows: dispatch 13's, as it would be made. */
+/** The bill the sample PDF shows: B-01 (dispatch 19), as it would be made. */
 export const SAMPLE_INVOICE: Invoice = { ...bill(3, INVOICE_DISPATCHES[0], "issued", "2026-12-12"), sent_day: "2026-12-10" };
+
+/** The accounts page's sample: B-01 billed and part paid, the older bill paid; what each dispatch carried. */
+export const ACCOUNT_INVOICES: Invoice[] = [{ ...SAMPLE_INVOICE, invoice_day: "2026-12-20", created_at: "2026-12-20T10:00:00Z" }, ...INVOICES];
+export const ACCOUNT_PAYMENTS: Payment[] = [
+  { id: "pay2", paid_on: "2026-12-18", amount: 50000, mode: "bank", reference: "UTR 412345678901", note: "Against the December bills", source: "bank", created_at: "2026-12-18T09:00:00Z" },
+  { id: "pay1", paid_on: "2026-12-06", amount: 6000, mode: "upi", reference: "UPI 6123", note: null, source: "manual", created_at: "2026-12-06T09:00:00Z" },
+];
+export const ACCOUNT_DISPATCHED: Dispatched[] = INVOICE_DISPATCHES.filter((d) => d.closed_at).flatMap((d) => {
+  const by = new Map<string, { cartons: number; pieces: number }>();
+  for (const c of d.cartons) {
+    const x = by.get(c.product_id) ?? { cartons: 0, pieces: 0 };
+    x.cartons += 1;
+    x.pieces += c.units;
+    by.set(c.product_id, x);
+  }
+  return [...by].map(([product_id, x]) => ({
+    dispatch_id: d.id,
+    number: d.number,
+    challan_no: d.challan_no ?? null,
+    sent_day: d.closed_at!.slice(0, 10),
+    product_id,
+    product: INVOICE_PRODUCTS.find((q) => q.id === product_id)!.name,
+    ...x,
+  }));
+});

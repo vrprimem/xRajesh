@@ -5,6 +5,7 @@ import { DispatchPanel } from "@/components/supplier/dispatch-panel";
 import { PageTitle, buttonClass } from "@/components/ui";
 import { canManage, requireUser } from "@/lib/auth";
 import { loadDispatch, loadProductPhotos, loadSupplier } from "@/server/supplier-data";
+import { dispatchName } from "@/lib/series";
 
 export const metadata: Metadata = { title: "Dispatch" };
 
@@ -24,7 +25,7 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
   return (
     <>
       <PageTitle
-        title={`${supplier.name}: dispatch ${detail.dispatch.number}`}
+        title={`${supplier.name}: ${dispatchName(detail.dispatch)}`}
         action={
           <Link href={`/suppliers/${id}`} className={buttonClass("row")}>
             Back to {supplier.name}

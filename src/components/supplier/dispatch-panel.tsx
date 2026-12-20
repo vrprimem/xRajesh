@@ -16,6 +16,7 @@ import { DISPATCH_STATUS_LABEL, dispatchCounts, labelsOwed, pendingKey, readPend
 import { cancelDispatch, closeDispatch, deleteDispatch, receiveDispatch, requestLabels, setDispatchPhoto, voidUnusedLabels } from "@/server/actions/supplier";
 import type { ActionResult } from "@/lib/types";
 import type { DispatchDetail, ProductRow } from "@/server/supplier-data";
+import { dispatchName, seriesCode } from "@/lib/series";
 
 // The stage colours: amber while it is to load, blue on the way, green once arrived, grey when cancelled.
 const STATUS_TONE: Record<DispatchStatus, "neutral" | "info" | "warn" | "ok" | "bad"> = { planned: "warn", loading: "warn", closed: "info", received: "ok", cancelled: "neutral" };
@@ -110,7 +111,7 @@ export function DispatchPanel({
   // VRPRIME deletes it for good; the page is then gone, so it goes on to `deletedHref`.
   const remove = (to: string) => {
     const text = [
-      `Delete dispatch ${d.number} for good? It cannot be brought back.`,
+      `Delete ${dispatchName(d)} for good? It cannot be brought back.`,
       "",
       "Its labels, scans, challan and vehicle photo go with it.",
       ...(open ? ["The supplier is told not to load it."] : []),
@@ -156,7 +157,7 @@ export function DispatchPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <DispatchStatusChip status={d.status} />
           <p className="t-caption">
-            {d.challan_no ? `Challan no. ${d.challan_no} · ` : ""}Due {formatDate(d.due_on)}
+            {d.challan_no ? `Dispatch no. ${d.number} · challan ${seriesCode(d.challan_no)} · ` : ""}Due {formatDate(d.due_on)}
             {d.closed_at ? ` · closed ${formatDateTime(d.closed_at)}` : ""}
             {d.received_at ? ` · received ${formatDateTime(d.received_at)}` : ""}
           </p>
