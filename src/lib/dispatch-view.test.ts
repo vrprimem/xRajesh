@@ -87,6 +87,11 @@ test("a line split by the pieces and weight its cartons go out with", () => {
   );
   const asked = Array.from({ length: 21 }, () => ({ product_id: "rat", carton_type: "H" as const, units: 80, weight: 20.5 }));
   assert.deepEqual(splitLines([line], [], asked).map((l) => [l.units_per_carton, l.cartons]), [[60, 40], [80, 21]], "labels still asked for count the same");
+  assert.deepEqual(
+    splitLines([{ ...line, units_per_carton: 148, weight_per_carton: 20.5 }], Array.from({ length: 40 }, () => c(100, 15)), []).map((l) => [l.units_per_carton, l.cartons, l.main]),
+    [[100, 40, false], [148, 21, true]],
+    "fewer pieces a carton first, whichever is the line's own",
+  );
   assert.deepEqual(splitLines([line], [c(60, 15), c(60, null)], []), [{ ...line, main: true }], "one kind of carton: the line as it is");
   assert.deepEqual(
     splitLines([line], [c(80, 20.5, { status: "void", void_reason: "pieces changed" })], []),

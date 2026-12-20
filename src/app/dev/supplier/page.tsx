@@ -40,7 +40,7 @@ import { HelperBot } from "@/components/supplier/helper-bot";
 import { PricingPanel } from "@/components/supplier/pricing-panel";
 import { InvoicePanel } from "@/components/supplier/invoice-panel";
 import { INVOICES, INVOICE_BILL, INVOICE_DETAILS, INVOICE_DISPATCHES, INVOICE_GROUPS, INVOICE_PRICES, INVOICE_PRODUCTS } from "./invoice-sample";
-import { BIG_DETAIL, BIG_PRODUCTS, DETAIL, DISPATCH, PRODUCTS, SENT_DETAIL, SUPPLIER, pid } from "./sample";
+import { BIG_DETAIL, BIG_PRODUCTS, DETAIL, DISPATCH, PRODUCTS, SENT_DETAIL, SUPPLIER, TWICE_DETAIL, pid } from "./sample";
 
 // The supplier portal's screens with fake data and no login, for checking layout at 360px, in dark mode and in print.
 // Development only: 404 in production. Buttons that save will fail here (there is no database behind them).
@@ -108,7 +108,7 @@ const PLANS: PlanRow[] = [
   ] },
 ];
 
-const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "sentdispatch", "scan", "labels", "products", "pricing", "invoices", "vrprime", "plan", "reset", "signin"] as const;
+const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "twicedispatch", "sentdispatch", "scan", "labels", "products", "pricing", "invoices", "vrprime", "plan", "reset", "signin"] as const;
 
 const PREVIEW_HREF: Record<string, string> = {
   "/supplier": "/dev/supplier",
@@ -373,6 +373,13 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
         <>
           <PageTitle title="Dispatch 8" />
           <DispatchPanel detail={BIG_DETAIL} who={panelWho} base="/dev/supplier" photos={PHOTOS} products={BIG_PRODUCTS} deletedHref="/dev/supplier?view=vrprime" />
+        </>
+      ) : null}
+
+      {view === "twicedispatch" ? (
+        <>
+          <PageTitle title="Dispatch 18" />
+          <DispatchPanel detail={TWICE_DETAIL} who={panelWho} base="/dev/supplier" photos={PHOTOS} products={BIG_PRODUCTS} deletedHref="/dev/supplier?view=vrprime" />
         </>
       ) : null}
 

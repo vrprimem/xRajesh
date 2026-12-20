@@ -129,8 +129,13 @@ export function productCartons(lines: (ListLine & { units_per_carton?: number; w
     by.set(key, p);
   }
   const rows = [...by.values()];
+  const total = new Map<string, number>();
+  for (const r of rows) total.set(r.product_id, (total.get(r.product_id) ?? 0) + r.cartons);
   for (const r of rows) r.twice = rows.some((x) => x !== r && x.product_id === r.product_id);
-  return rows.sort((a, b) => b.cartons - a.cartons || a.product.localeCompare(b.product) || (b.units ?? 0) - (a.units ?? 0));
+  // Most cartons first, a product's rows together, fewer pieces a carton first.
+  return rows.sort(
+    (a, b) => (total.get(b.product_id) ?? 0) - (total.get(a.product_id) ?? 0) || a.product.localeCompare(b.product) || (a.units ?? 0) - (b.units ?? 0),
+  );
 }
 
 /** Labels replaced by a new one: not counted among a line's cartons (as the database counts them). */
@@ -140,7 +145,8 @@ const REPLACED = new Set(["reprinted", "pieces changed", "weight changed"]);
  * A dispatch line split by the pieces and weight its cartons go out with. A line is all cartons of a product; most
  * carry the line's own pieces and weight, but some can hold other pieces (added as the same product again, or changed
  * on the dispatch). Each count of pieces and weight becomes its own row: the labels made, the labels still asked for
- * (`requests`), and the rest at the line's own. `main` marks the line's own row. One kind of carton: the line as it is.
+ * (`requests`), and the rest at the line's own, fewer pieces first. `main` marks the line's own row. One kind of carton: the
+ * line as it is.
  */
 export function splitLines<
   L extends { product_id: string; carton_type: CartonType; units_per_carton: number; cartons: number; weight_per_carton: number | null },
@@ -180,7 +186,8 @@ export function splitLines<
       continue;
     }
     const rows = [...groups.entries()].map(([k, g]) => ({ ...l, units_per_carton: g.units, weight_per_carton: g.weight, cartons: g.cartons, main: k === mainKey }));
-    out.push(...rows.sort((a, b) => Number(b.main) - Number(a.main) || b.units_per_carton - a.units_per_carton));
+    // Fewer pieces a carton first.
+    out.push(...rows.sort((a, b) => a.units_per_carton - b.units_per_carton));
   }
   return out;
 }

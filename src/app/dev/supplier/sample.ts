@@ -1,3 +1,4 @@
+import { splitLines } from "@/lib/dispatch-view";
 import type { CartonType } from "@/lib/supplier";
 import type { CartonRow, DispatchDetail, ProductRow } from "@/server/supplier-data";
 
@@ -95,3 +96,30 @@ export const SAMPLE_PRODUCTS: ProductRow[] = [...PRODUCTS, ...BIG_PRODUCTS];
 
 /** The sample dispatches whose labels and challan the preview can download. */
 export const SAMPLE_DISPATCHES: Record<string, DispatchDetail> = { [DISPATCH]: DETAIL, [BIG_DISPATCH]: BIG_DETAIL, [SENT_DISPATCH]: SENT_DETAIL };
+
+// Shaped like dispatch 18 after dispatch 19 was moved into it: Rat 100ml twice, 40 cartons of 100 and 21 of 148.
+function twiceDetail(): DispatchDetail {
+  const plan: [string, number, number, number, number][] = [
+    ["New Bedbug", 81, 3, 88, 20],
+    ["New Scratch 250ml", 82, 7, 84, 20],
+    ["Rat 100ml", 83, 40, 100, 15],
+    ["Washing Machine", 84, 2, 54, 25],
+  ];
+  const cartons: CartonRow[] = [];
+  const add = (product: string, id: number, n: number, units: number, kg: number) => {
+    for (let i = 0; i < n; i++) {
+      const no = cartons.length + 1;
+      cartons.push({ id: `00000000-0000-4000-8000-${String(5000 + no).padStart(12, "0")}`, product_id: pid(id), product, carton_type: "H", units, carton_no: no, barcode: code(7000 + no), status: "issued", loaded_at: null, void_reason: null, inbound_status: null, weight_per_carton: kg });
+    }
+  };
+  for (const [product, id, n, units, kg] of plan) add(product, id, n, units, kg);
+  add("Rat 100ml", 83, 21, 148, 20.5);
+  const lines = plan.map(([product, id, n, units, kg]) => ({ product_id: pid(id), product, carton_type: "H" as const, units_per_carton: units, cartons: product === "Rat 100ml" ? n + 21 : n, weight_per_carton: kg }));
+  return {
+    dispatch: { ...DETAIL.dispatch, id: "00000000-0000-4000-8000-000000000918", number: 18, status: "planned", due_on: "2026-12-19", note: null },
+    lines: splitLines(lines, cartons, []),
+    cartons,
+    photoUrl: null,
+  };
+}
+export const TWICE_DETAIL = twiceDetail();
