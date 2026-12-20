@@ -36,27 +36,75 @@ export async function saveBillDetails(supplierId: unknown, input: unknown): Prom
   return { ok: true, message: "Bill details saved" };
 }
 
-export async function saveHsn(supplierId: unknown, productId: unknown, hsn: unknown): Promise<ActionResult> {
+const gstOf = (v: unknown): number | null | "bad" => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 40 ? Math.round(n * 100) / 100 : "bad";
+};
+
+/** A product's own bill settings: its name on the bill, HSN and GST (each may be empty). */
+export async function saveProductBill(supplierId: unknown, productId: unknown, input: unknown): Promise<ActionResult> {
   const supplier = who(await actor(), supplierId);
   if (typeof supplier !== "string") return supplier;
   const product = idOf(productId);
-  if (!product || typeof hsn !== "string") return { ok: false, message: "Check the HSN code." };
-  const code = hsn.trim();
-  if (code && !/^[0-9]{4,8}$/.test(code)) return { ok: false, message: "An HSN code is 4 to 8 digits." };
+  const i = (input ?? {}) as { title?: unknown; hsn?: unknown; gst?: unknown };
+  const title = typeof i.title === "string" ? i.title.trim() : "";
+  const hsn = typeof i.hsn === "string" ? i.hsn.trim() : "";
+  const gst = gstOf(i.gst);
+  if (!product) return { ok: false, message: "That product was not found." };
+  if (title.length > 120) return { ok: false, message: "A name for the bill is up to 120 letters." };
+  if (hsn && !/^[0-9]{4,8}$/.test(hsn)) return { ok: false, message: "An HSN code is 4 to 8 digits." };
+  if (gst === "bad") return { ok: false, message: "GST is 0 to 40 %." };
   const db = await supplierDb();
-  const { error } = await db.rpc("supplier_hsn_set", { p_supplier: supplier, p_product: product, p_hsn: code });
-  if (error) return failed(error, "save the HSN code");
+  const { error } = await db.rpc("supplier_product_bill_set", { p_supplier: supplier, p_product: product, p_title: title, p_hsn: hsn, p_gst: gst });
+  if (error) return failed(error, "save the product's bill settings");
   refresh(supplier);
-  return { ok: true, message: code ? "HSN saved" : "HSN removed" };
+  return { ok: true, message: "Saved" };
 }
 
-export async function makeInvoice(supplierId: unknown, dispatchId: unknown): Promise<ActionResult<{ id: string }>> {
+/** Makes or changes a bill name: its title, HSN, GST and the products billed under it. */
+export async function saveBillGroup(supplierId: unknown, groupId: unknown, input: unknown): Promise<ActionResult<{ id: string }>> {
+  const supplier = who(await actor(), supplierId);
+  if (typeof supplier !== "string") return supplier;
+  const group = groupId == null || groupId === "" ? null : idOf(groupId);
+  const i = (input ?? {}) as { title?: unknown; hsn?: unknown; gst?: unknown; products?: unknown };
+  const title = typeof i.title === "string" ? i.title.trim() : "";
+  const hsn = typeof i.hsn === "string" ? i.hsn.trim() : "";
+  const gst = gstOf(i.gst);
+  const products = Array.isArray(i.products) ? i.products.map(idOf) : [];
+  if (groupId != null && groupId !== "" && !group) return { ok: false, message: "That bill name was not found." };
+  if (!title || title.length > 120) return { ok: false, message: "Write the name for the bill (up to 120 letters)." };
+  if (!/^[0-9]{4,8}$/.test(hsn)) return { ok: false, message: "An HSN code is 4 to 8 digits." };
+  if (gst === null || gst === "bad") return { ok: false, message: "Pick the GST %." };
+  if (!products.length || products.some((p) => !p)) return { ok: false, message: "Pick the products billed under this name." };
+  const db = await supplierDb();
+  const { data, error } = await db.rpc("supplier_bill_group_save", { p_supplier: supplier, p_group: group, p_title: title, p_hsn: hsn, p_gst: gst, p_products: products });
+  if (error) return failed(error, "save the bill name");
+  refresh(supplier);
+  return { ok: true, message: "Bill name saved", data: { id: String(data) } };
+}
+
+export async function deleteBillGroup(supplierId: unknown, groupId: unknown): Promise<ActionResult> {
+  const supplier = who(await actor(), supplierId);
+  if (typeof supplier !== "string") return supplier;
+  const group = idOf(groupId);
+  if (!group) return { ok: false, message: "That bill name was not found." };
+  const db = await supplierDb();
+  const { error } = await db.rpc("supplier_bill_group_delete", { p_supplier: supplier, p_group: group });
+  if (error) return failed(error, "delete the bill name");
+  refresh(supplier);
+  return { ok: true, message: "Bill name deleted" };
+}
+
+export async function makeInvoice(supplierId: unknown, dispatchId: unknown, challanNo: unknown): Promise<ActionResult<{ id: string }>> {
   const supplier = who(await actor(), supplierId);
   if (typeof supplier !== "string") return supplier;
   const dispatch = idOf(dispatchId);
+  const challan = typeof challanNo === "string" ? challanNo.trim() : "";
   if (!dispatch) return { ok: false, message: "That dispatch was not found." };
+  if (!challan || challan.length > 60) return { ok: false, message: "Write the challan number of this dispatch." };
   const db = await supplierDb();
-  const { data, error } = await db.rpc("supplier_invoice_make", { p_supplier: supplier, p_dispatch: dispatch });
+  const { data, error } = await db.rpc("supplier_invoice_make", { p_supplier: supplier, p_dispatch: dispatch, p_challan: challan });
   if (error) return failed(error, "make the bill");
   refresh(supplier);
   return { ok: true, message: "Bill made", data: { id: String(data) } };

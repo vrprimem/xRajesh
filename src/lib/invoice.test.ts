@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream, type PDFPage } from "pdf-lib";
 import {
+  billLines,
   EMPTY_DETAILS,
   detailsMissing,
   gstinCheck,
@@ -131,6 +132,7 @@ const sample = (n: number, status: Invoice["status"] = "issued"): Invoice => {
     id: "x",
     dispatch_id: null,
     dispatch_number: 13,
+    challan_no: "1042",
     invoice_no: "RE/26-27/001",
     invoice_day: "2026-12-12",
     sent_day: "2026-12-10",
@@ -148,6 +150,7 @@ test("the PDF: parties, lines, sums in figures and words, signature", async () =
   const doc = await PDFDocument.load(await invoicePdf(sample(3)));
   assert.equal(doc.getPageCount(), 1);
   const s = strings(doc, doc.getPage(0));
+  assert.ok(s.includes("Challan no.") && s.includes("1042"), "the challan number on the bill");
   for (const want of ["TAX INVOICE", "Rajesh Enterprises", "VRPRIME", "RE/26-27/001", "12 Dec 2026", "Product 3", "CGST", "SGST", "Rs. 2,301.00", "Two Thousand Three Hundred One Rupees Only", "Authorised signatory", "27 Maharashtra"]) {
     assert.ok(s.some((x) => x.includes(want)), `has ${want}`);
   }
@@ -162,4 +165,44 @@ test("the PDF: many products run onto more pages; a cancelled bill says so on ea
   assert.ok(!strings(doc, doc.getPage(0)).includes("Total"), "the sums only after the last product");
   for (const p of doc.getPages()) assert.ok(strings(doc, p).includes("CANCELLED"));
   assert.equal(billDay("2026-04-01"), "01 Apr 2026");
+});
+
+test("bill names: products under one title add up into one line; a different rate keeps its own line", () => {
+  const groups = [{ id: "g1", title: "Neem Oil Pest Repellent Spray (250Ml)", hsn: "15159020", gst_pct: 5, products: ["a", "b", "c"] }];
+  const bill = {
+    a: { bill_title: "", hsn: "", gst_pct: null, group_id: "g1" },
+    b: { bill_title: "", hsn: "", gst_pct: null, group_id: "g1" },
+    c: { bill_title: "", hsn: "", gst_pct: null, group_id: "g1" },
+    d: { bill_title: "Neem Oil Pest Repellent Spray (100Ml)", hsn: "15159020", gst_pct: 5, group_id: null },
+  };
+  const prices: Record<string, { price: number | null; gst_pct: number | null }> = {
+    a: { price: 9, gst_pct: 18 },
+    b: { price: 9, gst_pct: 18 },
+    c: { price: 10, gst_pct: 18 },
+    d: { price: 6, gst_pct: 18 },
+    e: { price: 4, gst_pct: 12 },
+  };
+  const { lines, missing } = billLines(
+    [
+      { product_id: "a", product: "New Rat Repellent", qty: 820, cartons: 10 },
+      { product_id: "d", product: "Rat 100ml", qty: 300, cartons: 2 },
+      { product_id: "b", product: "Old Lizard", qty: 164, cartons: 2 },
+      { product_id: "c", product: "Ant Repellent", qty: 82, cartons: 1 },
+      { product_id: "e", product: "Loose Item", qty: 5, cartons: 1 },
+    ],
+    bill,
+    groups,
+    (id) => prices[id],
+  );
+  assert.deepEqual(
+    lines.map((l) => [l.line_no, l.product, l.hsn, l.gst_pct, l.rate, l.qty, l.cartons, l.amount, l.product_id, l.parts?.length]),
+    [
+      [1, "Neem Oil Pest Repellent Spray (250Ml)", "15159020", 5, 9, 984, 12, 8856, null, 2],
+      [2, "Neem Oil Pest Repellent Spray (100Ml)", "15159020", 5, 6, 300, 2, 1800, "d", 1],
+      [3, "Neem Oil Pest Repellent Spray (250Ml)", "15159020", 5, 10, 82, 1, 820, "c", 1],
+      [4, "Loose Item", "", 12, 4, 5, 1, 20, "e", 1],
+    ],
+  );
+  assert.deepEqual(missing, { price: [], hsn: ["Loose Item"], gst: [] }, "no HSN anywhere stops the bill; GST falls back to the price list");
+  assert.equal(lines[0].tax, 442.8);
 });

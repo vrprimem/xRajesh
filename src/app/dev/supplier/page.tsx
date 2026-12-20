@@ -39,7 +39,7 @@ import { factorySample } from "./factory-sample";
 import { HelperBot } from "@/components/supplier/helper-bot";
 import { PricingPanel } from "@/components/supplier/pricing-panel";
 import { InvoicePanel } from "@/components/supplier/invoice-panel";
-import { INVOICES, INVOICE_DETAILS, INVOICE_DISPATCHES, INVOICE_HSN, INVOICE_PRICES, INVOICE_PRODUCTS } from "./invoice-sample";
+import { INVOICES, INVOICE_BILL, INVOICE_DETAILS, INVOICE_DISPATCHES, INVOICE_GROUPS, INVOICE_PRICES, INVOICE_PRODUCTS } from "./invoice-sample";
 import { BIG_DETAIL, BIG_PRODUCTS, DETAIL, DISPATCH, PRODUCTS, SENT_DETAIL, SUPPLIER, pid } from "./sample";
 
 // The supplier portal's screens with fake data and no login, for checking layout at 360px, in dark mode and in print.
@@ -421,7 +421,8 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
             supplierId={SUPPLIER}
             base="/dev/supplier/invoice"
             details={sp.empty === "1" ? { ...INVOICE_DETAILS, seller_gstin: "", buyer_name: "" } : INVOICE_DETAILS}
-            hsn={INVOICE_HSN}
+            groups={INVOICE_GROUPS}
+            bill={INVOICE_BILL}
             invoices={INVOICES}
             dispatches={INVOICE_DISPATCHES}
             products={INVOICE_PRODUCTS.map((p) => ({ id: p.id, name: p.name, active: p.active }))}

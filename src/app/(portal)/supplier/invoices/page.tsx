@@ -22,7 +22,8 @@ export default async function SupplierInvoicesPage() {
           supplierId={user.supplierId}
           base="/supplier/invoices"
           details={billing.details}
-          hsn={billing.hsn}
+          groups={billing.groups}
+          bill={billing.bill}
           invoices={billing.invoices}
           dispatches={dispatches}
           products={products.map((p) => ({ id: p.id, name: p.name, active: p.active }))}

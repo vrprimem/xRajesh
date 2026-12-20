@@ -4,9 +4,10 @@ import { useMemo, useState, useTransition } from "react";
 import { useToast } from "@/components/toast";
 import { Card, buttonClass } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { BILL_FIELDS, detailsMissing, gstinState, gstinStatus, inr, invoiceSums, priceLine, readyToBill, type BillDetails, type Invoice } from "@/lib/invoice";
+import { BillProducts } from "@/components/supplier/bill-products";
+import { BILL_FIELDS, billAs, billLines, detailsMissing, gstinState, gstinStatus, inr, invoiceSums, readyToBill, type BillDetails, type BillGroup, type Invoice, type ProductBill } from "@/lib/invoice";
 import type { PriceRow } from "@/lib/pricing";
-import { cancelInvoice, makeInvoice, saveBillDetails, saveHsn } from "@/server/actions/invoices";
+import { cancelInvoice, makeInvoice, saveBillDetails } from "@/server/actions/invoices";
 
 /** A dispatch as the bill screen needs it: its cartons with their state. */
 export type BillDispatch = {
@@ -45,7 +46,8 @@ export function InvoicePanel({
   supplierId,
   base,
   details: startDetails,
-  hsn: startHsn,
+  groups: startGroups,
+  bill: startBill,
   invoices: startInvoices,
   dispatches,
   products,
@@ -55,7 +57,8 @@ export function InvoicePanel({
   supplierId: string;
   base: string;
   details: BillDetails;
-  hsn: Record<string, string>;
+  groups: BillGroup[];
+  bill: Record<string, ProductBill>;
   invoices: Invoice[];
   dispatches: BillDispatch[];
   products: Product[];
@@ -66,8 +69,9 @@ export function InvoicePanel({
   const [pending, startTransition] = useTransition();
   const [details, setDetails] = useState(startDetails);
   const [draft, setDraft] = useState(startDetails);
-  const [hsn, setHsn] = useState(startHsn);
-  const [hsnDraft, setHsnDraft] = useState(startHsn);
+  const [groups, setGroups] = useState(startGroups);
+  const [bill, setBill] = useState(startBill);
+  const [challan, setChallan] = useState("");
   const [invoices, setInvoices] = useState(startInvoices);
   const [asking, setAsking] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
@@ -79,7 +83,10 @@ export function InvoicePanel({
   const priceOf = useMemo(() => new Map(prices.filter((p) => p.kind === "product").map((p) => [p.id, p])), [prices]);
   const ready = readyToBill(dispatches, invoices);
   const live = products.filter((p) => p.active);
-  const noHsn = live.filter((p) => !hsn[p.id]);
+  const noHsn = live.filter((p) => !billAs(p.id, p.name, bill, groups, null).hsn);
+  const noGst = live.filter((p) => billAs(p.id, p.name, bill, groups, priceOf.get(p.id)?.gst_pct).gst_pct == null);
+  const linesOf = (d: BillDispatch) => billLines(sent(d, names), bill, groups, (id) => priceOf.get(id));
+  const interstate = details.seller_gstin.slice(0, 2) !== details.buyer_gstin.slice(0, 2);
   const noPrice = live.filter((p) => priceOf.get(p.id)?.price == null);
   const issued = invoices.filter((i) => i.status === "issued");
   const month = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
@@ -102,41 +109,18 @@ export function InvoicePanel({
     run(() => saveBillDetails(supplierId, clean), done);
   };
 
-  const saveCodes = () => {
-    const changed = live.filter((p) => (hsnDraft[p.id] ?? "").trim() !== (hsn[p.id] ?? ""));
-    if (!changed.length) return toast.show("Nothing changed", "ok");
-    const bad = changed.find((p) => (hsnDraft[p.id] ?? "").trim() && !/^[0-9]{4,8}$/.test((hsnDraft[p.id] ?? "").trim()));
-    if (bad) return toast.show(`${bad.name}: an HSN code is 4 to 8 digits`, "bad");
-    const next = { ...hsn };
-    for (const p of changed) {
-      const v = (hsnDraft[p.id] ?? "").trim();
-      if (v) next[p.id] = v;
-      else delete next[p.id];
-    }
-    if (demo) return setHsn(next), toast.show(`${changed.length} HSN saved (preview: not stored)`, "ok");
-    startTransition(async () => {
-      for (const p of changed) {
-        const r = await saveHsn(supplierId, p.id, (hsnDraft[p.id] ?? "").trim());
-        if (!r.ok) return toast.show(`${p.name}: ${r.message}`, "bad");
-      }
-      setHsn(next);
-      toast.show(`${changed.length} HSN saved`, "ok");
-    });
-  };
-
   const make = (d: BillDispatch) => {
+    const challanNo = challan.trim();
+    if (!challanNo) return toast.show("Write the challan number of this dispatch", "bad");
     if (demo) {
-      const lines = sent(d, names).map((l, i) => {
-        const p = priceOf.get(l.product_id);
-        return priceLine({ line_no: i + 1, product_id: l.product_id, product: l.product, hsn: hsn[l.product_id] ?? "", cartons: l.cartons, qty: l.qty, rate: p?.price ?? 0, gst_pct: p?.gst_pct ?? 0 });
-      });
-      const interstate = details.seller_gstin.slice(0, 2) !== details.buyer_gstin.slice(0, 2);
+      const { lines } = linesOf(d);
       const seq = invoices.length + 1;
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       const inv: Invoice = {
         id: `demo-${seq}`,
         dispatch_id: d.id,
         dispatch_number: d.number,
+        challan_no: challanNo,
         invoice_no: `${details.prefix}/26-27/${String(seq).padStart(3, "0")}`,
         invoice_day: today,
         sent_day: day(d.closed_at) || today,
@@ -150,10 +134,12 @@ export function InvoicePanel({
       };
       setInvoices((all) => [inv, ...all]);
       setAsking(null);
+      setChallan("");
       return toast.show(`Bill ${inv.invoice_no} made (preview: not stored)`, "ok");
     }
-    run(() => makeInvoice(supplierId, d.id), () => {
+    run(() => makeInvoice(supplierId, d.id, challanNo), () => {
       setAsking(null);
+      setChallan("");
       // The page reloads with the new bill from the database.
     });
   };
@@ -208,12 +194,13 @@ export function InvoicePanel({
         ))}
       </div>
 
-      {missing.length || noHsn.length || noPrice.length ? (
+      {missing.length || noHsn.length || noGst.length || noPrice.length ? (
         <Card className="g-pad border-warn">
           <p className="t-card-title">Still needed for bills</p>
           <ul className="t-caption mt-1 list-disc pl-5">
             {missing.length ? <li>Bill details: add {missing.join(", ")}.</li> : null}
-            {noHsn.length ? <li>HSN code missing for {noHsn.length} {noHsn.length === 1 ? "product" : "products"} (below).</li> : null}
+            {noHsn.length ? <li>HSN code missing for {noHsn.length} {noHsn.length === 1 ? "product" : "products"} (Products on the bill, below).</li> : null}
+            {noGst.length ? <li>GST % missing for {noGst.length} {noGst.length === 1 ? "product" : "products"} (below, or on the Pricing page).</li> : null}
             {noPrice.length ? <li>Selling price missing for {noPrice.length} {noPrice.length === 1 ? "product" : "products"}: set it on the Pricing page.</li> : null}
           </ul>
         </Card>
@@ -221,18 +208,17 @@ export function InvoicePanel({
 
       <Card className="g-pad">
         <p className="t-card-title">Waiting for a bill</p>
-        <p className="t-caption">Dispatches that have left. The bill uses each product&apos;s price on the day the dispatch left.</p>
+        <p className="t-caption">Dispatches that have left. The bill uses each product&apos;s price on the day the dispatch left, and the names on the bill set below.</p>
         {ready.length === 0 ? <p className="t-caption py-4">Every dispatch that left has a bill.</p> : null}
         <ul className="mt-2 divide-y divide-line-soft">
           {ready.map((d) => {
             const lines = sent(d, names);
-            const noPrice = lines.filter((l) => priceOf.get(l.product_id)?.price == null);
-            const noCode = lines.filter((l) => !hsn[l.product_id]);
-            const about = invoiceSums(
-              lines.map((l) => ({ qty: l.qty, rate: priceOf.get(l.product_id)?.price ?? 0, gst_pct: priceOf.get(l.product_id)?.gst_pct ?? 0 })),
-              details.seller_gstin.slice(0, 2) !== details.buyer_gstin.slice(0, 2),
-            ).total;
-            const blocked = noPrice.length > 0 || noCode.length > 0 || missing.length > 0;
+            const onBill = linesOf(d);
+            const noPrice = onBill.missing.price;
+            const noCode = onBill.missing.hsn;
+            const noTax = onBill.missing.gst;
+            const about = invoiceSums(onBill.lines, interstate).total;
+            const blocked = noPrice.length > 0 || noCode.length > 0 || noTax.length > 0 || missing.length > 0;
             return (
               <li key={d.id} className="py-3">
                 <div className="flex items-start justify-between gap-3">
@@ -242,8 +228,9 @@ export function InvoicePanel({
                       {d.closed_at ? `Sent ${formatDate(day(d.closed_at))} · ` : ""}
                       {pcs(lines.reduce((n, l) => n + l.cartons, 0))} cartons · {pcs(lines.reduce((n, l) => n + l.qty, 0))} pcs · {lines.length} {lines.length === 1 ? "product" : "products"}
                     </p>
-                    {noPrice.length ? <p className="t-caption font-semibold text-bad">No price: {noPrice.map((l) => l.product).join(", ")}</p> : null}
-                    {noCode.length ? <p className="t-caption font-semibold text-bad">No HSN: {noCode.map((l) => l.product).join(", ")}</p> : null}
+                    {noPrice.length ? <p className="t-caption font-semibold text-bad">No price: {noPrice.join(", ")}</p> : null}
+                    {noCode.length ? <p className="t-caption font-semibold text-bad">No HSN: {noCode.join(", ")}</p> : null}
+                    {noTax.length ? <p className="t-caption font-semibold text-bad">No GST %: {noTax.join(", ")}</p> : null}
                   </div>
                   <div className="text-right">
                     <p className="text-[17px] font-semibold tabular-nums text-ink">{noPrice.length ? "–" : `about ${rs(about).replace(".00", "")}`}</p>
@@ -251,24 +238,49 @@ export function InvoicePanel({
                   </div>
                 </div>
                 {asking === d.id ? (
-                  <div className="mt-2 rounded-xl border border-frame p-3">
-                    <p className="text-[14px] text-ink">
-                      Make the bill for dispatch {d.number}? It gets the next number and can&apos;t be changed later, only cancelled.
-                    </p>
-                    <div className="mt-2 flex justify-end gap-2">
-                      <button type="button" onClick={() => setAsking(null)} className={buttonClass("ghost")}>
+                  <form
+                    noValidate
+                    className="mt-2 flex flex-col gap-3 rounded-xl border border-frame p-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      make(d);
+                    }}
+                  >
+                    <p className="text-[14px] font-semibold text-ink">On the bill for dispatch {d.number}</p>
+                    <ul className="divide-y divide-line-soft rounded-lg border border-line-soft">
+                      {onBill.lines.map((l) => (
+                        <li key={l.line_no} className="flex items-start justify-between gap-3 px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="text-[14px] font-medium text-ink">{l.product}</p>
+                            <p className="t-caption tabular-nums">
+                              HSN {l.hsn} · GST {l.gst_pct}% · {pcs(l.qty)} pcs × {rs(l.rate)}
+                            </p>
+                            {(l.parts?.length ?? 0) > 1 ? <p className="t-caption">Adds up: {l.parts!.map((p) => `${p.product} ${pcs(p.qty)}`).join(" · ")}</p> : null}
+                          </div>
+                          <p className="text-[14px] font-semibold tabular-nums text-ink">{rs(l.amount)}</p>
+                        </li>
+                      ))}
+                    </ul>
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[14px] font-semibold text-ink">Challan no. of this dispatch</span>
+                      <input autoFocus className="input max-w-xs" maxLength={60} placeholder="e.g. 1042" value={challan} onChange={(e) => setChallan(e.target.value)} />
+                      <span className="t-caption">Printed on the bill next to the dispatch, so the bill and the challan match.</span>
+                    </label>
+                    <p className="t-caption">The bill gets the next number and can&apos;t be changed later, only cancelled.</p>
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => (setAsking(null), setChallan(""))} className={buttonClass("ghost")}>
                         Back
                       </button>
-                      <button type="button" disabled={pending} onClick={() => make(d)} className={buttonClass("primary")}>
-                        {pending ? "Making…" : "Yes, make the bill"}
+                      <button type="submit" disabled={pending || !challan.trim()} className={buttonClass("primary")}>
+                        {pending ? "Making…" : "Make the bill"}
                       </button>
                     </div>
-                  </div>
+                  </form>
                 ) : (
                   <div className="mt-1.5 flex justify-end">
                     <button
                       type="button"
-                      onClick={() => (blocked ? toast.show(missing.length ? `Add ${missing.join(", ")} in the bill details first` : "Add the missing price and HSN first", "bad") : setAsking(d.id))}
+                      onClick={() => (blocked ? toast.show(missing.length ? `Add ${missing.join(", ")} in the bill details first` : "Add the missing price, HSN or GST first", "bad") : (setAsking(d.id), setChallan("")))}
                       className={buttonClass(blocked ? "row" : "primary")}
                     >
                       Make bill
@@ -291,7 +303,7 @@ export function InvoicePanel({
                 <div className="min-w-0">
                   <p className={`text-[15px] font-medium ${inv.status === "cancelled" ? "text-muted line-through" : "text-ink"}`}>{inv.invoice_no}</p>
                   <p className="t-caption tabular-nums">
-                    {formatDate(inv.invoice_day)} · dispatch {inv.dispatch_number} · {inv.interstate ? "IGST" : "CGST + SGST"}
+                    {formatDate(inv.invoice_day)} · dispatch {inv.dispatch_number}{inv.challan_no ? ` · challan ${inv.challan_no}` : ""} · {inv.interstate ? "IGST" : "CGST + SGST"}
                   </p>
                   {inv.status === "cancelled" ? <p className="t-caption font-semibold text-bad">Cancelled: {inv.cancel_reason}</p> : null}
                 </div>
@@ -392,43 +404,7 @@ export function InvoicePanel({
         ) : null}
       </Card>
 
-      <Card className="g-pad">
-        <p className="t-card-title">HSN codes</p>
-        <p className="t-caption">Printed on the bill against each product. 4 to 8 digits.</p>
-        <ul className="mt-2 divide-y divide-line-soft">
-          {live.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-3 py-2">
-              <span className="min-w-0 flex-1 truncate text-[14.5px] text-ink">{p.name}</span>
-              <input
-                className={`input w-28 tabular-nums ${!hsn[p.id] && !(hsnDraft[p.id] ?? "").trim() ? "border-warn" : ""}`}
-                inputMode="numeric"
-                maxLength={8}
-                placeholder="HSN"
-                aria-label={`HSN for ${p.name}`}
-                value={hsnDraft[p.id] ?? ""}
-                onChange={(e) => setHsnDraft({ ...hsnDraft, [p.id]: e.target.value.replace(/\D/g, "") })}
-              />
-            </li>
-          ))}
-        </ul>
-        <div className="mt-3 flex flex-wrap justify-end gap-2">
-          {noHsn.length && Object.values(hsnDraft).find(Boolean) ? (
-            <button
-              type="button"
-              onClick={() => {
-                const first = Object.values(hsnDraft).find(Boolean) ?? "";
-                setHsnDraft({ ...hsnDraft, ...Object.fromEntries(live.filter((p) => !(hsnDraft[p.id] ?? "").trim()).map((p) => [p.id, first])) });
-              }}
-              className={buttonClass("ghost")}
-            >
-              Fill empty ones with {Object.values(hsnDraft).find(Boolean)}
-            </button>
-          ) : null}
-          <button type="button" disabled={pending} onClick={saveCodes} className={buttonClass("primary")}>
-            {pending ? "Saving…" : "Save HSN codes"}
-          </button>
-        </div>
-      </Card>
+      <BillProducts supplierId={supplierId} products={products} prices={prices} groups={groups} bill={bill} onChange={(g, b) => (setGroups(g), setBill(b))} demo={demo} />
     </div>
   );
 }

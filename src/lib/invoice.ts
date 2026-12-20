@@ -59,12 +59,15 @@ export type InvoiceLine = {
   gst_pct: number;
   amount: number;
   tax: number;
+  /** The products a line adds up (a bill name), as they were; empty for a line of one product. */
+  parts?: { product: string; qty: number; cartons: number }[];
 };
 
 export type Invoice = {
   id: string;
   dispatch_id: string | null;
   dispatch_number: number;
+  challan_no: string;
   invoice_no: string;
   invoice_day: string;
   sent_day: string;
@@ -112,6 +115,7 @@ export function readInvoices(rows: unknown, lineRows: unknown): Invoice[] {
       gst_pct: num(l.gst_pct),
       amount: num(l.amount),
       tax: num(l.tax),
+      parts: Array.isArray(l.parts) ? l.parts.map((p: Record<string, unknown>) => ({ product: str(p.product), qty: num(p.qty), cartons: num(p.cartons) })) : [],
     });
     lines.set(String(l.invoice_id), list);
   }
@@ -120,6 +124,7 @@ export function readInvoices(rows: unknown, lineRows: unknown): Invoice[] {
       id: String(r.id),
       dispatch_id: r.dispatch_id ?? null,
       dispatch_number: num(r.dispatch_number),
+      challan_no: str(r.challan_no),
       invoice_no: str(r.invoice_no),
       invoice_day: str(r.invoice_day),
       sent_day: str(r.sent_day),
@@ -280,4 +285,77 @@ export function inr(n: number): string {
 export function readyToBill<D extends { id: string; number: number; status: string }>(dispatches: D[], invoices: Pick<Invoice, "dispatch_id" | "status">[]): D[] {
   const billed = new Set(invoices.filter((i) => i.status === "issued").map((i) => i.dispatch_id));
   return dispatches.filter((d) => (d.status === "closed" || d.status === "received") && !billed.has(d.id)).sort((a, b) => b.number - a.number);
+}
+
+/** A bill name: products billed as one line under one title, with its HSN and GST. */
+export type BillGroup = { id: string; title: string; hsn: string; gst_pct: number; products: string[] };
+
+/** A product's own bill settings; every field may be empty. `group_id`: the bill name it is under. */
+export type ProductBill = { bill_title: string; hsn: string; gst_pct: number | null; group_id: string | null };
+
+export const GST_RATES = [0, 5, 12, 18, 28, 40] as const;
+
+/** The bill names and each product's settings as the database gives them. */
+export function readBillSettings(groupRows: unknown, productRows: unknown): { groups: BillGroup[]; bill: Record<string, ProductBill> } {
+  const bill: Record<string, ProductBill> = {};
+  for (const r of Array.isArray(productRows) ? productRows : []) {
+    bill[String(r.product_id)] = { bill_title: str(r.bill_title), hsn: str(r.hsn), gst_pct: r.gst_pct == null ? null : num(r.gst_pct), group_id: r.group_id ?? null };
+  }
+  const groups = (Array.isArray(groupRows) ? groupRows : [])
+    .map((g) => ({
+      id: String(g.id),
+      title: str(g.title),
+      hsn: str(g.hsn),
+      gst_pct: num(g.gst_pct),
+      products: Object.entries(bill).filter(([, b]) => b.group_id === String(g.id)).map(([id]) => id),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title));
+  return { groups, bill };
+}
+
+/** What a product is billed as: its bill name's title, HSN and GST; else its own; else its name and the price list's GST. */
+export function billAs(
+  productId: string,
+  name: string,
+  bill: Record<string, ProductBill>,
+  groups: BillGroup[],
+  priceGst: number | null | undefined,
+): { title: string; hsn: string; gst_pct: number | null; group: BillGroup | null } {
+  const b = bill[productId];
+  const g = b?.group_id ? (groups.find((x) => x.id === b.group_id) ?? null) : null;
+  if (g) return { title: g.title, hsn: g.hsn, gst_pct: g.gst_pct, group: g };
+  return { title: b?.bill_title || name, hsn: b?.hsn ?? "", gst_pct: b?.gst_pct ?? priceGst ?? null, group: null };
+}
+
+/**
+ * A dispatch's bill lines, as the database makes them: each product sent billed as `billAs` says, with its rate; products
+ * with the same title, HSN, GST and rate added up into one line, in the order they were sent. `missing`: products
+ * without a price, an HSN or a GST, which stop the bill.
+ */
+export function billLines(
+  sent: { product_id: string; product: string; qty: number; cartons: number }[],
+  bill: Record<string, ProductBill>,
+  groups: BillGroup[],
+  priceOf: (productId: string) => { price: number | null; gst_pct: number | null } | undefined,
+) {
+  const missing = { price: [] as string[], hsn: [] as string[], gst: [] as string[] };
+  const by = new Map<string, InvoiceLine & { parts: NonNullable<InvoiceLine["parts"]>; ids: string[] }>();
+  for (const s of sent) {
+    const p = priceOf(s.product_id);
+    const b = billAs(s.product_id, s.product, bill, groups, p?.gst_pct);
+    if (p?.price == null) missing.price.push(s.product);
+    if (!b.hsn) missing.hsn.push(s.product);
+    if (b.gst_pct == null) missing.gst.push(s.product);
+    const rate = p?.price ?? 0;
+    const gst = b.gst_pct ?? 0;
+    const key = `${b.title}|${b.hsn}|${gst}|${rate}`;
+    const l = by.get(key) ?? { line_no: by.size + 1, product_id: null, product: b.title, hsn: b.hsn, cartons: 0, qty: 0, rate, gst_pct: gst, amount: 0, tax: 0, parts: [], ids: [] };
+    l.cartons += s.cartons;
+    l.qty += s.qty;
+    l.parts.push({ product: s.product, qty: s.qty, cartons: s.cartons });
+    l.ids.push(s.product_id);
+    by.set(key, l);
+  }
+  const lines = [...by.values()].map(({ ids, ...l }) => priceLine({ ...l, product_id: ids.length === 1 ? ids[0] : null }));
+  return { lines, missing };
 }

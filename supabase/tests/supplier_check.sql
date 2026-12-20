@@ -60,6 +60,7 @@ declare
   ph1 text;
   d_inv uuid;
   d_inv2 uuid;
+  g_bill uuid;
   ph2 text;
   gp text;
   stored boolean;
@@ -2145,7 +2146,7 @@ begin
   set local role authenticated;
   blocked := false;
   begin
-    perform public.supplier_invoice_make(s_a, d_inv);
+    perform public.supplier_invoice_make(s_a, d_inv, 'CH-1');
   exception when invalid_parameter_value then blocked := true;
   end;
   assert blocked, 'no bill before the bill details';
@@ -2160,33 +2161,39 @@ begin
   assert (select seller_gstin = '27ABCDE1234F1Z5' and prefix = 'RE' from public.supplier_bill_details where supplier_id = s_a), 'details saved in capitals';
   blocked := false;
   begin
-    perform public.supplier_invoice_make(s_a, d_inv);
+    perform public.supplier_invoice_make(s_a, d_inv, 'CH-1');
   exception when invalid_parameter_value then blocked := sqlerrm like '%SP Second%';
   end;
   assert blocked, 'a product with no selling price stops the bill, by name';
   perform public.supplier_price_set(s_a, null, p_a2, 12.5, 5);
   blocked := false;
   begin
-    perform public.supplier_invoice_make(s_a, d_inv);
+    perform public.supplier_invoice_make(s_a, d_inv, 'CH-1');
   exception when invalid_parameter_value then blocked := sqlerrm like '%HSN%';
   end;
   assert blocked, 'a product with no HSN stops the bill';
-  perform public.supplier_hsn_set(s_a, p_a, '3808');
-  perform public.supplier_hsn_set(s_a, p_a2, '38089');
+  perform public.supplier_product_bill_set(s_a, p_a, '', '3808', null);
+  perform public.supplier_product_bill_set(s_a, p_a2, null, '38089', null);
   blocked := false;
   begin
-    perform public.supplier_invoice_make(s_a, d_inv2);
+    perform public.supplier_invoice_make(s_a, d_inv, ' ');
+  exception when invalid_parameter_value then blocked := sqlerrm like '%challan%';
+  end;
+  assert blocked, 'a bill needs the challan number';
+  blocked := false;
+  begin
+    perform public.supplier_invoice_make(s_a, d_inv2, 'CH-2');
   exception when invalid_parameter_value then blocked := true;
   end;
   assert blocked, 'a dispatch still loading is not billed';
-  q := public.supplier_invoice_make(s_a, d_inv);
+  q := public.supplier_invoice_make(s_a, d_inv, 'CH-1');
   assert (select seq = 1 and invoice_no = 'RE/' || fy || '/001' and not interstate and taxable = 887.50 and cgst = 74.19
     and sgst = 74.19 and igst = 0 and total = 1036 and round_off = 0.12 and parties->>'buyer_name' = 'VRPRIME'
     from public.supplier_invoices where id = q), 'the bill: 20 x 40 at 18% and 7 x 12.50 at 5%, CGST and SGST, rounded';
   assert (select count(*) = 2 and sum(qty) = 27 and sum(cartons) = 3 from public.supplier_invoice_lines where invoice_id = q), 'loaded cartons only, a line a product';
   blocked := false;
   begin
-    perform public.supplier_invoice_make(s_a, d_inv);
+    perform public.supplier_invoice_make(s_a, d_inv, 'CH-1');
   exception when invalid_parameter_value then blocked := true;
   end;
   assert blocked, 'one live bill a dispatch';
@@ -2205,12 +2212,52 @@ begin
   set local role authenticated;
   perform public.supplier_bill_details_set(s_a, '{"seller_name": "Rajesh Enterprises", "seller_gstin": "27ABCDE1234F1Z5",
     "buyer_name": "VRPRIME", "buyer_gstin": "29AAACV1234A1Z9", "prefix": "RE"}');
-  q := public.supplier_invoice_make(s_a, d_inv);
+  q := public.supplier_invoice_make(s_a, d_inv, 'CH-1');
   assert (select seq = 2 and interstate and cgst = 0 and sgst = 0 and igst = 112.38 and taxable = 687.50 from public.supplier_invoices where id = q),
     'VRPRIME''s admin bills; the next number; IGST across states; the rate of the day it left';
   assert (select rate from public.supplier_invoice_lines where invoice_id = q and product_id = p_a) = 30, 'the older price for an older dispatch';
   assert (select rate from public.supplier_invoice_lines where invoice_id = q and product_id = p_a2) = 12.5, 'priced later: its first price';
   assert (select count(*) from public.supplier_invoices where supplier_id = s_a) = 2, 'a cancelled bill stays, with its number';
+  assert (select challan_no = 'CH-1' from public.supplier_invoices where id = q), 'the challan number on the bill';
+
+  -- Bill names: products billed as one line under one title, HSN and GST.
+  blocked := false;
+  begin
+    perform public.supplier_bill_group_save(s_a, null, 'Neem', '12', 5, array[p_a]);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'a bill name needs a right HSN';
+  g_bill := public.supplier_bill_group_save(s_a, null, ' Neem Oil  Pest Repellent Spray (250Ml) ', '15159020', 5, array[p_a, p_a2]);
+  blocked := false;
+  begin
+    perform public.supplier_bill_group_save(s_a, null, 'neem oil pest repellent spray (250ml)', '15159020', 5, array[p_a]);
+  exception when invalid_parameter_value then blocked := true;
+  end;
+  assert blocked, 'one bill name once';
+  perform public.supplier_invoice_cancel(s_a, q, 'bill names');
+  q := public.supplier_invoice_make(s_a, d_inv, 'CH-7');
+  assert (select count(*) = 2 and bool_and(product = 'Neem Oil Pest Repellent Spray (250Ml)' and hsn = '15159020' and gst_pct = 5)
+    from public.supplier_invoice_lines where invoice_id = q), 'under a bill name: its title, HSN and GST; two rates keep two lines';
+  reset role;
+  update public.supplier_prices set price = 30 where product_id = p_a2;
+  perform set_config('request.jwt.claims', json_build_object('sub', u_adm, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.supplier_invoice_cancel(s_a, q, 'one rate');
+  q := public.supplier_invoice_make(s_a, d_inv, 'CH-7');
+  assert (select count(*) from public.supplier_invoice_lines where invoice_id = q) = 1, 'one rate: one line';
+  assert (select qty = 27 and cartons = 3 and product_id is null and jsonb_array_length(parts) = 2 and amount = 810 and tax = 40.50
+    from public.supplier_invoice_lines where invoice_id = q), 'the products added up, each kept in parts';
+  assert (select challan_no = 'CH-7' and taxable = 810 and igst = 40.50 and total = 851 from public.supplier_invoices where id = q), 'the bill at 5%';
+  perform public.supplier_bill_group_save(s_a, g_bill, 'Neem Oil Pest Repellent Spray (250Ml)', '15159020', 5, array[p_a2]);
+  assert (select group_id is null from public.supplier_product_bill where product_id = p_a), 'taken out of a bill name';
+  perform public.supplier_product_bill_set(s_a, p_a, 'Own Title', '3808', 12);
+  perform public.supplier_invoice_cancel(s_a, q, 'own title');
+  q := public.supplier_invoice_make(s_a, d_inv, 'CH-7');
+  assert (select count(*) = 2 and count(*) filter (where product = 'Own Title' and gst_pct = 12 and hsn = '3808') = 1
+    and count(*) filter (where product like 'Neem Oil%' and gst_pct = 5) = 1 from public.supplier_invoice_lines where invoice_id = q),
+    'a product''s own bill title and GST';
+  perform public.supplier_bill_group_delete(s_a, g_bill);
+  assert (select group_id is null and hsn = '38089' from public.supplier_product_bill where product_id = p_a2), 'a deleted bill name: its products keep their own';
   reset role;
   foreach u_pick in array array[u_scan, u_oth] loop
     perform set_config('request.jwt.claims', json_build_object('sub', u_pick, 'role', 'authenticated')::text, true);
@@ -2219,7 +2266,7 @@ begin
       and (select count(*) from public.supplier_bill_details) = 0, 'others read no bills';
     blocked := false;
     begin
-      perform public.supplier_invoice_make(s_a, d_inv);
+      perform public.supplier_invoice_make(s_a, d_inv, 'CH-1');
     exception when insufficient_privilege then blocked := true;
     end;
     assert blocked, 'others cannot make a bill';
@@ -2229,6 +2276,13 @@ begin
     exception when insufficient_privilege then blocked := true;
     end;
     assert blocked, 'others cannot change the bill details';
+    assert (select count(*) from public.supplier_bill_groups) = 0 and (select count(*) from public.supplier_product_bill) = 0, 'others read no bill names';
+    blocked := false;
+    begin
+      perform public.supplier_bill_group_save(s_a, null, 'X', '3808', 5, array[p_a]);
+    exception when insufficient_privilege then blocked := true;
+    end;
+    assert blocked, 'others cannot make a bill name';
     reset role;
   end loop;
 

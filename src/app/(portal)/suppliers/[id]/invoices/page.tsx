@@ -37,7 +37,8 @@ export default async function SupplierInvoicesView({ params }: { params: Promise
           supplierId={id}
           base={`/suppliers/${id}/invoices`}
           details={billing.details}
-          hsn={billing.hsn}
+          groups={billing.groups}
+          bill={billing.bill}
           invoices={billing.invoices}
           dispatches={dispatches}
           products={products.map((p) => ({ id: p.id, name: p.name, active: p.active }))}

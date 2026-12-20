@@ -1,7 +1,7 @@
 // Development only: a supplier's tax invoices for the preview (/dev/supplier?view=invoices). Made-up names, GSTINs
 // and prices; the pieces are dispatch 13's.
 
-import { EMPTY_DETAILS, gstinCheck, invoiceSums, priceLine, type BillDetails, type Invoice } from "@/lib/invoice";
+import { billLines, EMPTY_DETAILS, gstinCheck, invoiceSums, type BillDetails, type BillGroup, type Invoice, type ProductBill } from "@/lib/invoice";
 import type { PriceRow } from "@/lib/pricing";
 import type { BillDispatch } from "@/components/supplier/invoice-panel";
 
@@ -9,10 +9,12 @@ const gstin = (first14: string) => first14 + gstinCheck(first14);
 
 export const INVOICE_PRODUCTS = [
   { id: "ip1", name: "Blank Bottle Repellent", active: true, rate: 6.5, upc: 100 },
-  { id: "ip2", name: "New Scratch 250ml", active: true, rate: 11, upc: 60 },
+  { id: "ip2", name: "Bed Bug Repellent", active: true, rate: 9, upc: 82 },
   { id: "ip3", name: "New Rat Repellent", active: true, rate: 9, upc: 82 },
-  { id: "ip4", name: "Rat 100ml", active: true, rate: 7.5, upc: 40 },
-  { id: "ip5", name: "New Lizard Repellent", active: true, rate: 9, upc: 82 },
+  { id: "ip4", name: "Rat Repellent 100ml", active: true, rate: 7.5, upc: 150 },
+  { id: "ip5", name: "New Lizard", active: true, rate: 9, upc: 82 },
+  { id: "ip6", name: "Ant Repellent", active: true, rate: 9, upc: 82 },
+  { id: "ip7", name: "Cockroach Repellent", active: true, rate: 9, upc: 82 },
 ];
 
 export const INVOICE_DETAILS: BillDetails = {
@@ -31,7 +33,16 @@ export const INVOICE_DETAILS: BillDetails = {
   terms: "Payment within 30 days of the bill. Goods once sent are counted at VRPRIME's warehouse.",
 };
 
-export const INVOICE_HSN: Record<string, string> = { ip1: "3808", ip2: "3808", ip3: "3808", ip4: "3808" };
+export const INVOICE_GROUPS: BillGroup[] = [
+  { id: "g100", title: "Neem Oil Pest Repellent Spray (100Ml)", hsn: "15159020", gst_pct: 5, products: ["ip4"] },
+  { id: "g250", title: "Neem Oil Pest Repellent Spray (250Ml)", hsn: "15159020", gst_pct: 5, products: ["ip2", "ip3", "ip5", "ip6", "ip7"] },
+];
+
+const none = { bill_title: "", hsn: "", gst_pct: null };
+export const INVOICE_BILL: Record<string, ProductBill> = {
+  ip1: { ...none, hsn: "3808", group_id: null },
+  ...Object.fromEntries(INVOICE_GROUPS.flatMap((g) => g.products.map((p) => [p, { ...none, group_id: g.id }]))),
+};
 
 export const INVOICE_PRICES: PriceRow[] = INVOICE_PRODUCTS.map((p) => ({ kind: "product", id: p.id, name: p.name, unit: "pcs", active: true, price: p.rate, gst_pct: 18, from_day: "2026-12-01", prev_price: null, prev_from: null }));
 
@@ -43,28 +54,26 @@ export const INVOICE_DISPATCHES: BillDispatch[] = [
     number: 13,
     status: "closed",
     closed_at: "2026-12-10T11:30:00Z",
-    cartons: [...cartons("ip1", 84, 100), ...cartons("ip2", 28, 60), ...cartons("ip3", 18, 82), ...cartons("ip4", 15, 40), ...cartons("ip5", 5, 82)],
+    cartons: [...cartons("ip1", 84, 100), ...cartons("ip2", 28, 82), ...cartons("ip3", 18, 82), ...cartons("ip4", 15, 150), ...cartons("ip5", 5, 82), ...cartons("ip6", 6, 82)],
   },
   { id: "id12", number: 12, status: "received", closed_at: "2026-12-03T10:00:00Z", cartons: [...cartons("ip1", 40, 100), ...cartons("ip3", 10, 82)] },
   { id: "id14", number: 14, status: "loading", closed_at: null, cartons: cartons("ip1", 3, 100) },
 ];
 
 function bill(seq: number, d: BillDispatch, status: Invoice["status"], day: string): Invoice {
-  const by = new Map<string, { qty: number; cartons: number }>();
+  const by = new Map<string, { product_id: string; product: string; qty: number; cartons: number }>();
   for (const c of d.cartons) {
-    const x = by.get(c.product_id) ?? { qty: 0, cartons: 0 };
+    const x = by.get(c.product_id) ?? { product_id: c.product_id, product: INVOICE_PRODUCTS.find((q) => q.id === c.product_id)!.name, qty: 0, cartons: 0 };
     x.qty += c.units;
     x.cartons += 1;
     by.set(c.product_id, x);
   }
-  const lines = [...by].map(([id, x], i) => {
-    const p = INVOICE_PRODUCTS.find((q) => q.id === id)!;
-    return priceLine({ line_no: i + 1, product_id: id, product: p.name, hsn: INVOICE_HSN[id] ?? "3808", cartons: x.cartons, qty: x.qty, rate: p.rate, gst_pct: 18 });
-  });
+  const { lines } = billLines([...by.values()], INVOICE_BILL, INVOICE_GROUPS, (id) => ({ price: INVOICE_PRODUCTS.find((q) => q.id === id)!.rate, gst_pct: 18 }));
   return {
     id: `inv${seq}`,
     dispatch_id: d.id,
     dispatch_number: d.number,
+    challan_no: String(1030 + d.number),
     invoice_no: `RE/26-27/${String(seq).padStart(3, "0")}`,
     invoice_day: day,
     sent_day: day,

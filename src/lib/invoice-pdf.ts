@@ -109,6 +109,7 @@ function drawHead(page: PDFPage, f: Fonts, inv: Invoice): number {
   const facts: [string, string][] = [
     ["Invoice no.", inv.invoice_no],
     ["Invoice date", billDay(inv.invoice_day)],
+    ...(inv.challan_no ? [["Challan no.", inv.challan_no] as [string, string]] : []),
     ["Dispatch", `No. ${inv.dispatch_number}, sent ${billDay(inv.sent_day)}`],
     ["Place of supply", gstinState(p.buyer_gstin)],
     ["Reverse charge", "No"],
