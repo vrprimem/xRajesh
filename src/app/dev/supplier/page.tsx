@@ -26,6 +26,7 @@ import { StaffLogins, SupplierLogins } from "@/components/supplier/supplier-admi
 import { SuppliesPanel } from "@/components/supplier/supplies-panel";
 import { SyncCard } from "@/components/supplier/sync-card";
 import { GodownDemo } from "./godown-demo";
+import { BarcodeLabelsDemo, BarcodeScanDemo } from "./barcode-demo";
 import { BookDates, DayBookView } from "@/components/supplier/day-book";
 import { dayBookSample, sampleDispatchHref } from "./daybook-sample";
 import { Card, PageTitle, SectionHead, buttonClass } from "@/components/ui";
@@ -109,11 +110,12 @@ const PLANS: PlanRow[] = [
   ] },
 ];
 
-const VIEWS = ["home", "targets", "godown", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "twicedispatch", "sentdispatch", "scan", "labels", "products", "pricing", "invoices", "accounts", "vrprime", "plan", "reset", "signin"] as const;
+const VIEWS = ["home", "targets", "godown", "barcode", "barcodelabels", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "twicedispatch", "sentdispatch", "scan", "labels", "products", "pricing", "invoices", "accounts", "vrprime", "plan", "reset", "signin"] as const;
 
 const PREVIEW_HREF: Record<string, string> = {
   "/supplier": "/dev/supplier",
   "/supplier/godown": "/dev/supplier?view=godown",
+  "/supplier/barcode": "/dev/supplier?view=barcode",
   "/supplier/production": "/dev/supplier?view=production",
   "/supplier/dispatches": "/dev/supplier?view=dispatch",
   "/supplier/scan": "/dev/supplier?view=scan",
@@ -129,7 +131,7 @@ const PREVIEW_HREF: Record<string, string> = {
 
 // What the warehouse person can open (his supplies, dispatches, scanning); any other view shows his supplies, as the
 // real pages send him there.
-const STAFF_VIEWS: readonly string[] = ["godown", "dispatch", "bigdispatch", "sentdispatch", "scan"];
+const STAFF_VIEWS: readonly string[] = ["godown", "barcode", "dispatch", "bigdispatch", "sentdispatch", "scan"];
 
 export default async function SupplierPreviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.NODE_ENV !== "development") notFound();
@@ -260,6 +262,9 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
       ) : null}
 
       {view === "godown" ? <GodownDemo view={sp.who === "vrprime" ? "vrprime" : sp.who === "scanner" ? "staff" : "owner"} /> : null}
+
+      {view === "barcode" ? <BarcodeScanDemo who={who} /> : null}
+      {view === "barcodelabels" ? <BarcodeLabelsDemo item={typeof sp.item === "string" ? sp.item : undefined} /> : null}
 
       {view === "daybook" ? (() => {
         // Rajesh's day book, or VRPRIME's with &who=vrprime. The dates and the choice of what to show work on the sample.

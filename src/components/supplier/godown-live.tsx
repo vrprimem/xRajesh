@@ -32,6 +32,7 @@ export function GodownLive({ supplierId, items, products, events, view }: { supp
       events={events}
       view={view}
       scanHref="/supplier/scan"
+      goodsInHref="/supplier/barcode"
       onGoodsIn={async (itemId, qty, photo, entry) => {
         const path = photo ? await uploadSupplierPhoto(supplierId, "goods-in", photo) : null;
         if (photo && !path) toast.show("The bill photo could not be uploaded. The goods are saved without it.", "bad");

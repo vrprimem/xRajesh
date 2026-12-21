@@ -24,7 +24,7 @@ type Feedback = { tone: "ok" | "warn" | "bad"; title: string; detail: string } |
 type Detector = { detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 
 /** Reads a frame: the phone's own barcode reader where there is one (Android Chrome), else the QR code on the label. */
-async function makeReader(): Promise<{ read: (video: HTMLVideoElement) => Promise<string | null>; qrOnly: boolean }> {
+export async function makeReader(): Promise<{ read: (video: HTMLVideoElement) => Promise<string | null>; qrOnly: boolean }> {
   const Native = (globalThis as { BarcodeDetector?: { new (init: { formats: string[] }): Detector; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
   if (Native) {
     try {
@@ -56,7 +56,7 @@ async function makeReader(): Promise<{ read: (video: HTMLVideoElement) => Promis
   };
 }
 
-function signal(good: boolean) {
+export function signal(good: boolean) {
   try {
     navigator.vibrate?.(good ? 60 : [120, 60, 120]);
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

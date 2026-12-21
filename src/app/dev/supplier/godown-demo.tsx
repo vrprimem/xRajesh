@@ -24,6 +24,7 @@ export function GodownDemo({ view }: { view: "staff" | "owner" | "vrprime" }) {
   return (
     <Godown
       scanHref="/dev/supplier?view=scan&who=scanner"
+      goodsInHref={`/dev/supplier?view=barcode${view === "staff" ? "&who=scanner" : ""}`}
       items={items}
       products={products}
       events={events}

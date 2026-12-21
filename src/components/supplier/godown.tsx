@@ -261,6 +261,7 @@ export function Godown({
   onProductPhoto,
   addLinks,
   scanHref,
+  goodsInHref,
   defaultLang,
 }: {
   items: GodownItem[];
@@ -275,6 +276,8 @@ export function Godown({
   addLinks?: { material: string; product: string };
   /** The fourth big button, Load / Scan: where the dispatches to load are. */
   scanHref?: string;
+  /** Goods in by barcode (20261221100000): "Maal aaya" opens the barcode screen instead of typing what came. */
+  goodsInHref?: string;
   defaultLang?: Lang;
 }) {
   const [lang, setLang] = useState<Lang>(defaultLang ?? (view === "staff" ? "hi" : "en"));
@@ -426,13 +429,21 @@ export function Godown({
         <p className="t-caption -mt-3">{t("readOnly")}</p>
       ) : (
         <div className="grid grid-cols-2 gap-2.5">
-          {BUTTONS.map((b) => (
+          {BUTTONS.map((b) =>
+            b.kind === "in" && goodsInHref ? (
+              <Link key={b.kind} href={goodsInHref} className={bigButton}>
+                {b.icon}
+                <span className="text-[17px] font-medium leading-tight">{b.label}</span>
+                <span className="text-[12.5px] leading-tight text-muted">{t("goodsInScan")}</span>
+              </Link>
+            ) : (
             <button key={b.kind} type="button" onClick={() => start(b.kind)} className={bigButton}>
               {b.icon}
               <span className="text-[17px] font-medium leading-tight">{b.label}</span>
               <span className="text-[12.5px] leading-tight text-muted">{b.hint}</span>
             </button>
-          ))}
+            ),
+          )}
           {scanHref ? (
             <Link href={scanHref} className={bigButton}>
               <CheckIcon className="h-7 w-7" />
