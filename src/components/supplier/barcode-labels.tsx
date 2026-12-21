@@ -60,7 +60,13 @@ export function BarcodeLabels({
 
 function ItemPanel({ item, boxes, printHref, make }: { item: BarcodeItem; boxes: BoxRow[]; printHref: string; make: typeof makeBoxLabels }) {
   const [format, setFormat] = useState<BoxFormat>("4x6");
-  const [count, setCount] = useState(BOX_COUNTS[2]);
+  // Any number, typed or picked (the user, 2026-12-21: "need a custom box as well").
+  const [countText, setCountText] = useState(String(BOX_COUNTS[2]));
+  const count = /^\d{1,3}$/.test(countText.trim()) ? Number(countText.trim()) : 0;
+  const countOk = count >= 1 && count <= 500;
+  const [pieceText, setPieceText] = useState("");
+  const pieces = /^\d{1,4}$/.test(pieceText.trim()) ? Number(pieceText.trim()) : 0;
+  const piecesOk = pieces >= 1 && pieces <= 2000;
   const [qty, setQty] = useState(item.perBox ? String(item.perBox) : "");
   const [made, setMade] = useState<string[]>([]);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -124,17 +130,26 @@ function ItemPanel({ item, boxes, printHref, make }: { item: BarcodeItem; boxes:
             <span className="t-caption">Kitne labels</span>
             <div className="flex flex-wrap gap-1.5">
               {BOX_COUNTS.map((n) => (
-                <button key={n} type="button" onClick={() => setCount(n)} className={buttonClass(count === n ? "primary" : "row")} aria-pressed={count === n}>
+                <button key={n} type="button" onClick={() => setCountText(String(n))} className={buttonClass(count === n ? "primary" : "row")} aria-pressed={count === n}>
                   {n}
                 </button>
               ))}
+              <input
+                className="input w-[110px]"
+                inputMode="numeric"
+                aria-label="Kitne labels, apna number"
+                placeholder="Apna no."
+                value={BOX_COUNTS.includes(count) ? "" : countText}
+                onChange={(e) => setCountText(e.target.value.replace(/\D/g, "").slice(0, 3))}
+              />
             </div>
+            {countText && !countOk ? <span className="text-[13px] font-semibold text-bad">1 se 500 tak likho.</span> : null}
           </div>
         </div>
         <FormatPick value={format} onChange={setFormat} note={format === "a4" ? "A4 par 16 labels (2 × 8), ready-cut sticker sheet ke hisaab se." : "Ek page par ek bada label, 4 × 6 inch."} />
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className={buttonClass("primary")} disabled={busy || !qty.trim()} onClick={() => void makeNow()}>
-            {busy ? "Ban rahe hain..." : `${count} label banao`}
+          <button type="button" className={buttonClass("primary")} disabled={busy || !qty.trim() || !countOk} onClick={() => void makeNow()}>
+            {busy ? "Ban rahe hain..." : countOk ? `${count} label banao` : "Label banao"}
           </button>
           {made.length ? (
             <a href={boxHref(made)} target="_blank" rel="noopener" className={buttonClass("secondary")}>
@@ -167,6 +182,31 @@ function ItemPanel({ item, boxes, printHref, make }: { item: BarcodeItem; boxes:
             </a>
           ))}
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            className="input w-[130px]"
+            inputMode="numeric"
+            aria-label="Kitne piece labels, apna number"
+            placeholder="Apna no., jaise 37"
+            value={pieceText}
+            onChange={(e) => setPieceText(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          />
+          {piecesOk ? (
+            <a href={`${printHref}${q}piece=${item.id}&format=${pieceFormat}&count=${pieces}`} target="_blank" rel="noopener" className={buttonClass("primary")}>
+              {pieces} print karo
+            </a>
+          ) : (
+            <span className={`${buttonClass("primary")} pointer-events-none opacity-50`} aria-disabled="true">
+              Print karo
+            </span>
+          )}
+        </div>
+        {pieceText && !piecesOk ? <p className="mt-1 text-[13px] font-semibold text-bad">1 se 2000 tak likho.</p> : null}
+        {piecesOk && pieces % PIECES_PER_PAGE[pieceFormat] ? (
+          <p className="t-caption mt-1">
+            {Math.ceil(pieces / PIECES_PER_PAGE[pieceFormat])} page. Aakhri page par {pieces % PIECES_PER_PAGE[pieceFormat]} label honge, baaki jagah khaali.
+          </p>
+        ) : null}
       </section>
 
       <section className="sp-card p-4">

@@ -41,6 +41,8 @@ test("piece labels are cut by hand: a clear gap between all of them, and they st
 test("label PDFs: pages of the right size and count", async () => {
   const pieces = await PDFDocument.load(await pieceLabelsPdf({ code: "91234567", name: "Bottle 250ml" }, 16, "4x6"));
   assert.equal(pieces.getPageCount(), 2);
+  const odd = await PDFDocument.load(await pieceLabelsPdf({ code: "91234567", name: "Bottle 250ml" }, 37, "4x6"));
+  assert.equal(odd.getPageCount(), 5, "37 piece labels: 4 full pages and 5 on the last");
   assert.deepEqual(pieces.getPage(0).getSize(), { width: SIX_W, height: SIX_H });
   const box = { serial: "2010000112345678", name: "Trigger Spray Head White", simple: "Trigger", qty: 300, unit: "pcs", printedOn: "21 Dec" };
   const six = await PDFDocument.load(await boxLabelsPdf([box, { ...box, serial: "2010000112345679" }], "Rajesh Industries", "4x6"));

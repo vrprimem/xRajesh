@@ -12,9 +12,9 @@ export async function GET(request: Request) {
   const piece = BARCODE_ITEMS.find((i) => i.id === sp.get("piece"));
   let bytes: Uint8Array;
   if (piece) {
-    const per = PIECES_PER_PAGE[format];
-    const count = Math.max(per, Math.ceil((Number(sp.get("count")) || per) / per) * per);
-    bytes = await pieceLabelsPdf({ code: piece.pieceCode, name: piece.simple ?? piece.name }, Math.min(count, 400), format);
+    const asked = Number(sp.get("count"));
+    const count = Number.isInteger(asked) && asked > 0 ? Math.min(400, asked) : PIECES_PER_PAGE[format];
+    bytes = await pieceLabelsPdf({ code: piece.pieceCode, name: piece.simple ?? piece.name }, count, format);
   } else {
     const serials = (sp.get("serials") ?? "").split(",").filter(Boolean).slice(0, 500);
     bytes = await boxLabelsPdf(

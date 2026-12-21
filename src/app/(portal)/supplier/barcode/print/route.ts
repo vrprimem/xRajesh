@@ -28,8 +28,8 @@ export async function GET(request: Request) {
     const item = UUID.test(piece) ? byId.get(piece) : undefined;
     if (!item) return text("Ye supply nahi mili.", 404);
     const asked = Number(sp.get("count"));
-    const per = PIECES_PER_PAGE[format];
-    const count = Math.min(2000, Math.max(per, Number.isInteger(asked) && asked > 0 ? Math.ceil(asked / per) * per : per));
+    // Exactly as many as asked (an odd number leaves the rest of the last page blank); none asked: one full page.
+    const count = Number.isInteger(asked) && asked > 0 ? Math.min(2000, asked) : PIECES_PER_PAGE[format];
     bytes = await pieceLabelsPdf({ code: item.pieceCode, name: item.simple ?? item.name }, count, format);
     name = `${safe}-piece-${item.itemNo}-${format}.pdf`;
   } else {
