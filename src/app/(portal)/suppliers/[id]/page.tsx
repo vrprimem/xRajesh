@@ -79,6 +79,9 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
               All suppliers
             </Link>
             {isOwner(user) ? <EditSupplier supplier={supplier} warehouses={warehouses} /> : null}
+            <Link href={`${base}/qc`} className={buttonClass("outline")}>
+              QC
+            </Link>
             <Link href={`${base}/godown`} className={buttonClass("outline")}>
               Godown
             </Link>

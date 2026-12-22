@@ -9,6 +9,8 @@ const SIZES = {
   products: { maxSizeMB: 0.3, maxWidthOrHeight: 800 },
   // A bill's or challan's photo: readable when opened.
   "goods-in": { maxSizeMB: 0.4, maxWidthOrHeight: 1600 },
+  // What VRPRIME's QC found in a carton.
+  qc: { maxSizeMB: 0.4, maxWidthOrHeight: 1600 },
 } as const;
 
 /** Uploads to "<supplier>/<folder>/<new id>.jpg" and returns that path, or null when it could not be uploaded. */

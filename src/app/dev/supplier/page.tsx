@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DispatchList, MonthCartons } from "@/components/supplier/dispatch-list";
@@ -26,6 +27,8 @@ import { StaffLogins, SupplierLogins } from "@/components/supplier/supplier-admi
 import { SuppliesPanel } from "@/components/supplier/supplies-panel";
 import { SyncCard } from "@/components/supplier/sync-card";
 import { GodownDemo } from "./godown-demo";
+import { QC_LANG_COOKIE, readQcLang } from "@/lib/qc-text";
+import { QcDemo } from "./qc-demo";
 import { BarcodeLabelsDemo, BarcodeScanDemo } from "./barcode-demo";
 import { BookDates, DayBookView } from "@/components/supplier/day-book";
 import { dayBookSample, sampleDispatchHref } from "./daybook-sample";
@@ -110,7 +113,7 @@ const PLANS: PlanRow[] = [
   ] },
 ];
 
-const VIEWS = ["home", "targets", "godown", "barcode", "barcodelabels", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "twicedispatch", "sentdispatch", "scan", "labels", "products", "pricing", "invoices", "accounts", "vrprime", "plan", "reset", "signin"] as const;
+const VIEWS = ["home", "targets", "godown", "barcode", "barcodelabels", "qclist", "qc", "daybook", "production", "supplies", "money", "more", "delivery", "newdispatch", "dispatch", "bigdispatch", "twicedispatch", "sentdispatch", "scan", "labels", "products", "pricing", "invoices", "accounts", "vrprime", "plan", "reset", "signin"] as const;
 
 const PREVIEW_HREF: Record<string, string> = {
   "/supplier": "/dev/supplier",
@@ -266,6 +269,7 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
       {view === "barcode" ? <BarcodeScanDemo who={who} /> : null}
       {view === "barcodelabels" ? <BarcodeLabelsDemo item={typeof sp.item === "string" ? sp.item : undefined} /> : null}
 
+      {view === "qclist" || view === "qc" ? <QcDemo key={view} list={view === "qclist"} lang={readQcLang((await cookies()).get(QC_LANG_COOKIE)?.value)} /> : null}
       {view === "daybook" ? (() => {
         // Rajesh's day book, or VRPRIME's with &who=vrprime. The dates and the choice of what to show work on the sample.
         const today = todayIST();
