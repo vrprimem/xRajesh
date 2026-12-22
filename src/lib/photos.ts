@@ -9,6 +9,9 @@ export const PHOTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 /** Where the portal serves a photo file. */
 export const photoSrc = (path: string) => `/photos/${path.replace(/\.jpg$/, "")}`;
 
+/** The small copy of a product photo, for the little pictures in lists (the full one is 100 to 250 KB). Others as they are. */
+export const thumbSrc = (src: string) => (src.startsWith("/photos/") ? `${src}?small=1` : src);
+
 /** A master SKU a photo can be for, with the names of the products linked to it. */
 export type PhotoTarget = { code: string; names: string[] };
 export type PhotoMatch = { file: string; code: string | null; why: "code" | "name" | "none" | "twice" };

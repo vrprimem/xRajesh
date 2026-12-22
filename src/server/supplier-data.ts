@@ -1,7 +1,7 @@
 import "server-only";
 import { parseForecast, type Forecast } from "@/lib/forecast";
 import { todayIST } from "@/lib/format";
-import { splitLines } from "@/lib/dispatch-view";
+import { eachCarton, splitLines } from "@/lib/dispatch-view";
 import { PHOTO_FILE, photoSrc } from "@/lib/photos";
 import { logError } from "@/lib/redact";
 import { createClient } from "@/lib/supabase/server";
@@ -268,7 +268,8 @@ export async function loadDispatches(supplierId: string, limit = 40): Promise<Di
   const ids = rows.map((d) => d.id);
   const [lines, cartons, products, requests] = await Promise.all([
     everyRow((a, b) => db.from("supplier_dispatch_lines").select("dispatch_id, product_id, carton_type, units_per_carton, cartons, weight_per_carton").in("dispatch_id", ids).order("dispatch_id").order("product_id").order("carton_type").range(a, b)),
-    everyRow((a, b) => db.from("supplier_cartons").select("dispatch_id, product_id, carton_type, status, units, void_reason, inbound_status, inbound_at, weight_per_carton").in("dispatch_id", ids).order("id").range(a, b)),
+    // Counted by the database, one row per kind of carton: reading every carton made the page slower with each dispatch.
+    db.rpc("supplier_carton_counts", { p_dispatches: ids }),
     db.from("supplier_products").select("id, name").eq("supplier_id", supplierId).limit(5000),
     everyRow((a, b) => db.from("supplier_label_requests").select("dispatch_id, product_id, carton_type, units, weight").in("dispatch_id", ids).is("done_carton", null).order("id").range(a, b)),
   ]);
@@ -277,7 +278,7 @@ export async function loadDispatches(supplierId: string, limit = 40): Promise<Di
     ...l,
     product: names.get(l.product_id) ?? "Unknown product",
   }));
-  const cartonRows = soft("cartons", cartons.error, cartons.data as CartonCount[] | null, []);
+  const cartonRows = eachCarton(soft("cartons", cartons.error, cartons.data as (CartonCount & { n: number })[] | null, []));
   const asked = soft("label requests", requests.error, requests.data as LabelAsked[] | null, []);
   return rows.map((d) => {
     const own = cartonRows.filter((c) => c.dispatch_id === d.id);
@@ -308,9 +309,9 @@ export async function loadDispatch(id: string): Promise<DispatchDetail | null> {
   const d = dispatch as DispatchRow;
   const [lines, cartons, products, requests] = await Promise.all([
     db.from("supplier_dispatch_lines").select("product_id, carton_type, units_per_carton, cartons, weight_per_carton").eq("dispatch_id", id).limit(1000),
-    db.from("supplier_cartons").select("id, product_id, carton_type, units, carton_no, barcode, status, loaded_at, void_reason, inbound_status, weight_per_carton").eq("dispatch_id", id).order("carton_no").limit(20000),
+    everyRow((a, b) => db.from("supplier_cartons").select("id, product_id, carton_type, units, carton_no, barcode, status, loaded_at, void_reason, inbound_status, weight_per_carton").eq("dispatch_id", id).order("carton_no").order("id").range(a, b)),
     db.from("supplier_products").select("id, name").eq("supplier_id", d.supplier_id).limit(5000),
-    db.from("supplier_label_requests").select("dispatch_id, product_id, carton_type, units, weight").eq("dispatch_id", id).is("done_carton", null).limit(20000),
+    everyRow((a, b) => db.from("supplier_label_requests").select("dispatch_id, product_id, carton_type, units, weight").eq("dispatch_id", id).is("done_carton", null).order("id").range(a, b)),
   ]);
   const names = new Map<string, string>(((products.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const name = (pid: string) => names.get(pid) ?? "Unknown product";

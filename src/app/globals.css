@@ -81,7 +81,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --canvas: #0f0f0f;
-  --surface: rgba(24, 24, 28, 0.5);
+  --surface: rgba(22, 21, 25, 0.82);
   --surface2: rgba(44, 44, 50, 0.5);
   --panel2: #2c2c2c;
   --pop: #1f1f1f;
@@ -120,7 +120,7 @@
   --header-ink: #e8e8ea;
   --header-muted: #a1a1aa;
   --header-line: #262626;
-  --hero: rgba(24, 24, 28, 0.5);
+  --hero: rgba(22, 21, 25, 0.82);
   --hero-ink: #e8e8ea;
   --hero-kicker: #bdbdbd;
   --row-hover: rgba(255, 255, 255, 0.06);
@@ -147,7 +147,7 @@
   :root:not([data-theme]) {
     color-scheme: dark;
     --canvas: #0f0f0f;
-    --surface: rgba(24, 24, 28, 0.5);
+    --surface: rgba(22, 21, 25, 0.82);
     --surface2: rgba(44, 44, 50, 0.5);
     --panel2: #2c2c2c;
     --pop: #1f1f1f;
@@ -186,7 +186,7 @@
     --header-ink: #e8e8ea;
     --header-muted: #a1a1aa;
     --header-line: #262626;
-    --hero: rgba(24, 24, 28, 0.5);
+    --hero: rgba(22, 21, 25, 0.82);
     --hero-ink: #e8e8ea;
     --hero-kicker: #bdbdbd;
     --row-hover: rgba(255, 255, 255, 0.06);
@@ -300,14 +300,8 @@ body {
     background: transparent;
   }
 }
-/* See-through cards: the background shows through, blurred, so the text stays easy to read. Not on the header: a
-   blur there would pin the phone's bottom bar to the header (it is inside it). */
-:root[data-theme="dark"] .bg-surface,
-:root[data-theme="dark"] .sp-card,
-:root[data-theme="dark"] .vr-bottombar {
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  backdrop-filter: blur(14px) saturate(140%);
-}
+/* Cards let a little of the background through by colour alone. They were blurred (backdrop-filter) until 2026-12-22: a
+   page can hold 70 or more, and a phone had to blur each again on every scroll, which made it lag. Do not bring it back. */
 @media print {
   body::before {
     display: none !important;
@@ -453,7 +447,8 @@ select optgroup {
   }
 }
 .vr-bottombar {
-  background: var(--header);
+  /* Solid on phones: the page scrolls under it, and there is no blur to hide the words. */
+  background: linear-gradient(var(--header), var(--header)), var(--canvas);
   border-top: 1px solid var(--header-line);
   box-shadow: 0 -6px 18px -14px rgba(27, 29, 58, 0.4);
 }

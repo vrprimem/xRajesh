@@ -1,9 +1,30 @@
 import "server-only";
 import { readBillDetails, readBillSettings, readInvoices, type BillDetails, type BillGroup, type Invoice, type ProductBill } from "@/lib/invoice";
-import { notInstalled, soft, supplierDb } from "@/server/supplier-data";
+import type { BillDispatch } from "@/components/supplier/invoice-panel";
+import { notInstalled, soft, supplierDb, type DispatchSummary } from "@/server/supplier-data";
 
 // What the tax invoice screens read. Every query runs as the signed-in person, so the database decides: the supplier's
 // owner and VRPRIME's owner and admin get the rows, anyone else gets none.
+
+/**
+ * What the bills screen needs of the dispatches: those that have left, their loaded cartons counted by product and
+ * pieces. The whole list would send every carton to the phone.
+ */
+export function billDispatches(dispatches: DispatchSummary[]): BillDispatch[] {
+  return dispatches
+    .filter((d) => d.status === "closed" || d.status === "received")
+    .map((d) => {
+      const kinds = new Map<string, { product_id: string; status: string; units: number; n: number }>();
+      for (const c of d.cartons) {
+        if (c.status !== "loaded") continue;
+        const key = `${c.product_id}:${c.units}`;
+        const k = kinds.get(key) ?? { product_id: c.product_id, status: c.status, units: c.units, n: 0 };
+        k.n += 1;
+        kinds.set(key, k);
+      }
+      return { id: d.id, number: d.number, challan_no: d.challan_no, status: d.status, closed_at: d.closed_at, cartons: [...kinds.values()] };
+    });
+}
 
 export type Billing = { details: BillDetails; groups: BillGroup[]; bill: Record<string, ProductBill>; invoices: Invoice[]; installed: boolean };
 

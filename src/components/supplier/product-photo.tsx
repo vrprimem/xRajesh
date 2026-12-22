@@ -1,3 +1,5 @@
+import { thumbSrc } from "@/lib/photos";
+
 // A product's photo (its VRPRIME master SKU's), small, next to its name. Tap it to see it full size. Nothing when the
 // product has no photo yet.
 export function ProductPhoto({ src, name, size = 48 }: { src?: string | null; name: string; size?: number }) {
@@ -12,7 +14,7 @@ export function ProductPhoto({ src, name, size = 48 }: { src?: string | null; na
       style={{ width: size, height: size }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- served by the portal at a fixed address, kept by the browser */}
-      <img src={src} alt={`Photo of ${name}`} width={size} height={size} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+      <img src={thumbSrc(src)} alt={`Photo of ${name}`} width={size} height={size} loading="lazy" decoding="async" className="h-full w-full object-contain" />
     </a>
   );
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { InvoicePanel } from "@/components/supplier/invoice-panel";
 import { EmptyState, PageTitle } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
-import { loadBilling } from "@/server/invoice-data";
+import { billDispatches, loadBilling } from "@/server/invoice-data";
 import { loadDispatches, loadProducts } from "@/server/supplier-data";
 import { ownerPage } from "@/server/staff-pages";
 import { loadPrices } from "@/server/supplies-data";
@@ -25,7 +25,7 @@ export default async function SupplierInvoicesPage() {
           groups={billing.groups}
           bill={billing.bill}
           invoices={billing.invoices}
-          dispatches={dispatches}
+          dispatches={billDispatches(dispatches)}
           products={products.map((p) => ({ id: p.id, name: p.name, active: p.active }))}
           prices={prices.rows}
         />

@@ -138,6 +138,11 @@ export function productCartons(lines: (ListLine & { units_per_carton?: number; w
   );
 }
 
+/** One entry per carton again, from the database's counts of each kind (`n` alike). The entries of a kind are one object. */
+export function eachCarton<C extends { n: number }>(kinds: C[]): Omit<C, "n">[] {
+  return kinds.flatMap(({ n, ...c }) => new Array<Omit<C, "n">>(n).fill(c));
+}
+
 /** Labels replaced by a new one: not counted among a line's cartons (as the database counts them). */
 const REPLACED = new Set(["reprinted", "pieces changed", "weight changed"]);
 

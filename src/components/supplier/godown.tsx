@@ -6,6 +6,7 @@ import { BackIcon, BoxIcon, CameraIcon, CheckIcon, ListIcon, TruckIcon } from "@
 import { SignalList } from "@/components/supplier/signal-list";
 import { Chip } from "@/components/ui";
 import { formatNumber } from "@/lib/format";
+import { thumbSrc } from "@/lib/photos";
 import {
   LANGS,
   LANG_NAME,
@@ -95,7 +96,7 @@ function Picture({ src, name, size = 56 }: { src?: string; name: string; size?: 
   return src ? (
     // A photo or drawn picture of the material: the staff find things by it.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-[12px] bg-white object-cover" style={{ width: size, height: size }} />
+    <img src={thumbSrc(src)} alt="" width={size} height={size} loading="lazy" decoding="async" className="shrink-0 rounded-[12px] bg-white object-cover" style={{ width: size, height: size }} />
   ) : (
     <span aria-hidden className="grid shrink-0 place-items-center rounded-[12px] bg-panel2 text-[22px] font-bold" style={{ width: size, height: size }}>
       {name.slice(0, 1)}

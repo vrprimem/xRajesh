@@ -18,7 +18,8 @@ export type BillDispatch = {
   challan_no?: number | null;
   status: string;
   closed_at: string | null;
-  cartons: { product_id: string; status: string; units: number }[];
+  /** Its cartons, or a row for each kind of carton with how many (`n`). */
+  cartons: { product_id: string; status: string; units: number; n?: number }[];
 };
 
 type Product = { id: string; name: string; active: boolean };
@@ -33,8 +34,9 @@ function sent(d: BillDispatch, names: Map<string, string>) {
   for (const c of d.cartons) {
     if (c.status !== "loaded") continue;
     const l = by.get(c.product_id) ?? { product_id: c.product_id, product: names.get(c.product_id) ?? "Unknown product", qty: 0, cartons: 0 };
-    l.qty += c.units;
-    l.cartons += 1;
+    const n = c.n ?? 1;
+    l.qty += c.units * n;
+    l.cartons += n;
     by.set(c.product_id, l);
   }
   return [...by.values()];

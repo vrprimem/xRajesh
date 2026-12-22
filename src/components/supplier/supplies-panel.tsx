@@ -367,7 +367,7 @@ export function SuppliesPanel({
               <li key={i.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 ${i.active ? "" : "opacity-60"}`}>
                 {/* The supply's photo, or a drawn picture until one is added: what the godown staff see. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photos[i.id] ?? pictureFor(i.kind, staffItemName(i), colours)} alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-[10px] bg-white object-cover" />
+                <img src={photos[i.id] ?? pictureFor(i.kind, staffItemName(i), colours)} alt="" width={44} height={44} loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-[10px] bg-white object-cover" />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-semibold">
                     {nameOf(i)}

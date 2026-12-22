@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrivalOf, cartonRanges, labelGroups, labelParts, labelsToDownload, loadedKg, nextStep, partSummary, plannedKg, productCartons, splitLines, stageOf, type ListCarton, type ListDispatch } from "./dispatch-view.ts";
+import { arrivalOf, cartonRanges, eachCarton, labelGroups, labelParts, labelsToDownload, loadedKg, nextStep, partSummary, plannedKg, productCartons, splitLines, stageOf, type ListCarton, type ListDispatch } from "./dispatch-view.ts";
 
 const carton = (over: Partial<ListCarton> = {}): ListCarton => ({ product_id: "kc", carton_type: "H", status: "issued", units: 24, void_reason: null, inbound_status: null, inbound_at: null, ...over });
 
@@ -183,4 +183,12 @@ test("label downloads hold the labels still to scan while loading, then every la
   const labels = [{ status: "issued" as const }, { status: "loaded" as const }, { status: "void" as const }];
   assert.deepEqual(labelsToDownload(labels, true), [labels[0]]);
   assert.deepEqual(labelsToDownload(labels, false), [labels[0], labels[1]]);
+});
+
+test("the counts of each kind of carton become one entry per carton", () => {
+  const kinds = [{ status: "loaded", units: 40, n: 3 }, { status: "void", units: 40, n: 1 }];
+  const all = eachCarton(kinds);
+  assert.deepEqual(all.map((c) => c.status), ["loaded", "loaded", "loaded", "void"]);
+  assert.ok(!("n" in all[0]));
+  assert.deepEqual(eachCarton([]), []);
 });

@@ -29,6 +29,7 @@ import {
   type Urgency,
 } from "@/lib/forecast";
 import { addDays, formatDateTime, formatNumber } from "@/lib/format";
+import { thumbSrc } from "@/lib/photos";
 import { fineCount, targetSignals, type Lang, type Signal } from "@/lib/signals";
 import { SignalList, type SignalFilter, type SignalStat } from "@/components/supplier/signal-list";
 import { deleteLine, holdTarget, respondProduce, saveLine, setProductLine, setThreshold } from "@/server/actions/supplier";
@@ -391,7 +392,7 @@ function Thumb({ src, name, size }: { src?: string; name: string; size: number }
   return (
     <span className={`${box} bg-white`} style={{ width: size, height: size }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- served by the portal at a fixed address, kept by the browser */}
-      <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+      <img src={thumbSrc(src)} alt="" width={size} height={size} loading="lazy" decoding="async" className="h-full w-full object-contain" />
     </span>
   );
 }
