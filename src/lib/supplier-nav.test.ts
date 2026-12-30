@@ -33,4 +33,6 @@ test("the owner's pages: no Production or Money (the godown enters what is made)
   assert.ok(!supplierLinks("supplier_scanner", 0).some((l) => l.href === "/supplier/pricing"), "Pricing is not the warehouse person's");
   assert.ok(!supplierLinks("supplier_scanner", 0).some((l) => l.href === "/supplier/invoices"), "nor the invoices");
   assert.equal(links.find((l) => l.label === "Alerts")?.badge, 2);
+  const priced = ["Pricing", "Invoices"];
+  assert.deepEqual(supplierLinks("supplier_manager", 2), links.filter((l) => !priced.includes(l.label)), "his manager: the same without prices and bills");
 });

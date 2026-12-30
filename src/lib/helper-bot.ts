@@ -7,6 +7,8 @@ import type { Light, Signal } from "@/lib/signals";
 export type BotSupply = { name: string; also: string[]; stock: string; low: boolean; daysLeft: number | null };
 export type BotProduct = { name: string; ready: number; made7: number };
 export type BotData = {
+  /** False for the manager, who does not see prices and bills. */
+  prices?: boolean;
   supplies: BotSupply[];
   products: BotProduct[];
   targets: Signal[];
@@ -93,6 +95,7 @@ export function answer(question: string, data: BotData): BotAnswer {
     return { text: "Din ka pura hisaab day book me hai:", links: [{ label: "Day book kholo", href: "/supplier/daybook" }] };
   }
   if (has(q, ["paisa", "payment", "udhaar", "udhar", "baki", "baaki", "bill", "kharcha", "price", "rate", "daam", "bhav", "margin", "profit", "munafa"])) {
+    if (data.prices === false) return { text: "Rate aur bill sirf owner dekh sakte hain." };
     return { text: "Rate, price aur margin yahan:", links: [{ label: "Pricing kholo", href: "/supplier/pricing" }] };
   }
   if (has(q, ["recipe", "line", "production line"])) {

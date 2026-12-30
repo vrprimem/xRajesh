@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BarcodeScan } from "@/components/supplier/barcode-scan";
 import { EmptyState } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { runsPortal } from "@/lib/types";
 import { loadBarcodeItems, loadScanLog } from "@/server/barcode-data";
 
 export const metadata: Metadata = { title: "Barcode scan" };
@@ -11,7 +12,7 @@ export default async function SupplierBarcodePage() {
   const user = await requirePortalUser();
   const [{ items, installed }, log] = await Promise.all([loadBarcodeItems(user.supplierId), loadScanLog(user.supplierId, 1)]);
   if (!installed) return <EmptyState title="Barcode abhi chalu nahi hua" body="VRPRIME isse jald chalu karega." />;
-  const owner = user.role === "supplier_owner";
+  const owner = runsPortal(user.role);
   return (
     <BarcodeScan
       supplierId={user.supplierId}

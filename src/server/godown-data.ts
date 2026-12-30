@@ -16,7 +16,7 @@ type EventRow = { at: string; who: string; kind: "in" | "count" | "made"; item_i
  * its products with their recipes and ready stock, and what was entered at the godown today. `installed` is false
  * before Phase 2's tables.
  */
-export async function loadGodown(supplierId: string): Promise<GodownData> {
+export async function loadGodown(supplierId: string, { bills = true } = {}): Promise<GodownData> {
   const db = await supplierDb();
   const [stock, ready, recipes, productPhotos, events] = await Promise.all([
     loadItemStock(supplierId),
@@ -29,7 +29,7 @@ export async function loadGodown(supplierId: string): Promise<GodownData> {
   const rows = soft("godown events", events.error, events.data as EventRow[] | null, []);
 
   // Materials' photos and today's bill photos are private files: links good for an hour.
-  const signed = await signedPhotos([...stock.items.map((i) => i.photo_path), ...rows.map((e) => e.photo_path)]);
+  const signed = await signedPhotos([...stock.items.map((i) => i.photo_path), ...(bills ? rows.map((e) => e.photo_path) : [])]);
 
   // One colour per product for the drawn stickers and chemicals, over every material (so as the Supplies page).
   const colours = familyColours(stock.items.map((i) => ({ kind: i.kind, name: staffItemName(i) })));

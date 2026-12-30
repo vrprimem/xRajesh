@@ -1,7 +1,7 @@
-import type { SupplierRole } from "./types.ts";
+import { runsPortal, seesPrices, type SupplierRole } from "./types.ts";
 
 // The supplier's links. On phones the bottom bar holds the first four and "More" (/supplier/more lists the rest); wide
-// screens show them all. Pricing and invoices are the supplier's owner's (and VRPRIME's admin's). The warehouse person gets four links and nothing else:
+// screens show them all. Pricing and invoices are the supplier's owner's (and VRPRIME's admin's), not his manager's. The warehouse person gets four links and nothing else:
 // his supplies (the godown), barcode scanning of supplies, dispatches, and scanning the next dispatch.
 
 /** A link; `pattern` (a regular expression on the path) says when it is the current page, else the path starts it. */
@@ -13,7 +13,7 @@ export const SUPPLIER_MORE = "/supplier/more";
 export const STAFF_HOME = "/supplier/godown";
 
 export function supplierLinks(role: SupplierRole, unread: number): NavLink[] {
-  if (role !== "supplier_owner") {
+  if (!runsPortal(role)) {
     return [
       { href: STAFF_HOME, label: "Supplies" },
       // Barcode scanning of supplies at the godown (maal aaya, khatam, bahar): not the dispatch's Scan.
@@ -32,8 +32,12 @@ export function supplierLinks(role: SupplierRole, unread: number): NavLink[] {
     { href: "/supplier/daybook", label: "Day book" },
     { href: "/supplier/products", label: "Products" },
     { href: "/supplier/reports", label: "Reports" },
-    { href: "/supplier/pricing", label: "Pricing" },
-    { href: "/supplier/invoices", label: "Invoices" },
+    ...(seesPrices(role)
+      ? [
+          { href: "/supplier/pricing", label: "Pricing" },
+          { href: "/supplier/invoices", label: "Invoices" },
+        ]
+      : []),
     { href: "/supplier/alerts", label: "Alerts", badge: unread },
   ];
 }

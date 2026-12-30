@@ -3,7 +3,7 @@ import { PricingPanel } from "@/components/supplier/pricing-panel";
 import { EmptyState, PageTitle } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
 import { loadProducts } from "@/server/supplier-data";
-import { ownerPage } from "@/server/staff-pages";
+import { pricePage } from "@/server/staff-pages";
 import { loadPrices, loadRecipes } from "@/server/supplies-data";
 
 export const metadata: Metadata = { title: "Pricing" };
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Pricing" };
 /** The supplier's price list: products he sells and the supplies he buys. The owner's alone (and VRPRIME's admin). */
 export default async function SupplierPricingPage() {
   const user = await requirePortalUser();
-  ownerPage(user);
+  pricePage(user);
   const [prices, recipes, products] = await Promise.all([loadPrices(user.supplierId), loadRecipes(user.supplierId), loadProducts(user.supplierId)]);
   return (
     <>

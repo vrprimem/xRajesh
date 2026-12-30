@@ -140,15 +140,17 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
   if (process.env.NODE_ENV !== "development") notFound();
   const sp = await searchParams;
   const who = sp.who === "scanner" ? "scanner" : "owner";
+  // &who=manager: the owner's screens without prices and bills.
+  const manager = sp.who === "manager";
   // A dispatch as VRPRIME sees it: &who=vrprime.
   const panelWho = sp.who === "vrprime" ? "vrprime" : who;
   const asked = VIEWS.find((v) => v === sp.view) ?? "home";
   const view = who === "scanner" && !STAFF_VIEWS.includes(asked) ? "godown" : asked;
   const f = factorySample(PLANS.map((p) => ({ id: p.id, number: p.number, due_on: p.due_on, lines: p.lines })));
-  const navLinks = supplierLinks(who === "owner" ? "supplier_owner" : "supplier_scanner", 3).map((l) => ({
+  const navLinks = supplierLinks(who === "scanner" ? "supplier_scanner" : manager ? "supplier_manager" : "supplier_owner", 3).map((l) => ({
     ...l,
     pattern: undefined,
-    href: `${PREVIEW_HREF[l.href] ?? l.href}${who === "scanner" ? "&who=scanner" : ""}`,
+    href: `${PREVIEW_HREF[l.href] ?? l.href}${who === "scanner" ? "&who=scanner" : manager ? `${(PREVIEW_HREF[l.href] ?? l.href).includes("?") ? "&" : "?"}who=manager` : ""}`,
   }));
 
   if (view === "signin") {
@@ -163,7 +165,7 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
     <PortalShell
       home={who === "scanner" ? "/dev/supplier?view=godown&who=scanner" : "/dev/supplier"}
       title="Rajesh Industries"
-      sub={who === "scanner" ? "VRPRIME supplier portal · Mahesh (warehouse)" : "VRPRIME supplier portal · Rajesh"}
+      sub={who === "scanner" ? "VRPRIME supplier portal · Mahesh (warehouse)" : `VRPRIME supplier portal · ${manager ? "Mayur (manager)" : "Rajesh"}`}
       links={navLinks}
       more="/dev/supplier?view=more"
     >
@@ -403,7 +405,7 @@ export default async function SupplierPreviewPage({ searchParams }: { searchPara
             photos={PHOTOS}
             products={BIG_PRODUCTS}
             deletedHref="/dev/supplier?view=vrprime"
-            bill={panelWho === "scanner" ? undefined : { supplierId: "demo", bill: sp.bill === "made" ? { id: "demo", no: "B-01" } : null, invoices: "/dev/supplier?view=invoices" }}
+            bill={panelWho === "scanner" || manager ? undefined : { supplierId: "demo", bill: sp.bill === "made" ? { id: "demo", no: "B-01" } : null, invoices: "/dev/supplier?view=invoices" }}
             demo
           />
         </>

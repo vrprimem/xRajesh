@@ -1,4 +1,5 @@
 import { getPortalUser } from "@/lib/auth";
+import { runsPortal } from "@/lib/types";
 import { PIECES_PER_PAGE, formatOf, istDay, serialList } from "@/lib/barcode";
 import { boxLabelsPdf, pieceLabelsPdf } from "@/lib/barcode-pdf";
 import { formatDate } from "@/lib/format";
@@ -14,7 +15,7 @@ const text = (body: string, status: number) => new Response(body, { status, head
  */
 export async function GET(request: Request) {
   const user = await getPortalUser();
-  if (!user || user.role !== "supplier_owner") return text("Not found", 404);
+  if (!user || !runsPortal(user.role)) return text("Not found", 404);
   const sp = new URL(request.url).searchParams;
   const format = formatOf(sp.get("format"));
   const { items } = await loadBarcodeItems(user.supplierId);

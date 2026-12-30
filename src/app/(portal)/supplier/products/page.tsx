@@ -3,6 +3,7 @@ import { RecipeEditor } from "@/components/supplier/production-panel";
 import { ProductsPanel } from "@/components/supplier/products-panel";
 import { PageTitle } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { runsPortal } from "@/lib/types";
 import { loadProductPhotos, loadProducts } from "@/server/supplier-data";
 import { ownerPage } from "@/server/staff-pages";
 import { loadItemStock, loadReadyStock, loadRecipes } from "@/server/supplies-data";
@@ -24,7 +25,7 @@ export default async function SupplierProductsPage({ searchParams }: { searchPar
     loadItemStock(user.supplierId),
     loadRecipes(user.supplierId),
   ]);
-  const owner = user.role === "supplier_owner";
+  const owner = runsPortal(user.role);
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title="Products" sub={`${products.filter((p) => p.active).length} active`} />

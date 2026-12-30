@@ -8,7 +8,8 @@ import { SUPPLIER_ROLES, type SupplierRole } from "@/lib/types";
 import { changeSupplierPassword, createStaffLogin, createSupplier, createSupplierLogin, removeSupplierLogin, setStaffLoginActive, setSupplierLoginActive, updateSupplier } from "@/server/actions/supplier";
 
 export const SUPPLIER_ROLE_LABEL: Record<SupplierRole, string> = {
-  supplier_owner: "Supplier owner / manager (everything in his portal)",
+  supplier_owner: "Supplier owner (everything, prices and bills too)",
+  supplier_manager: "Manager (everything except prices and bills)",
   supplier_scanner: "Warehouse person (labels and scanning only)",
 };
 
@@ -123,7 +124,7 @@ export function SupplierLogins({ supplierId, supplierName, logins }: { supplierI
         <div>
           <p className="t-card-title">Logins</p>
           <p className="t-caption mt-0.5">
-            People at {supplierName} who can sign in. They see this supplier&apos;s portal only. The owner / manager answers send plans and makes dispatches; a
+            People at {supplierName} who can sign in. They see this supplier&apos;s portal only. The owner answers send plans, makes dispatches and sees prices and bills; a manager does the same without prices and bills; a
             warehouse person prints labels and scans cartons.
           </p>
         </div>

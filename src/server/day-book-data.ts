@@ -18,7 +18,7 @@ export type DayBookData = {
 };
 
 /** Goods in, loading and dispatches sent between two days in India (YYYY-MM-DD, both included). */
-export async function loadDayBook(supplierId: string, from: string, to: string): Promise<DayBookData> {
+export async function loadDayBook(supplierId: string, from: string, to: string, { bills = true } = {}): Promise<DayBookData> {
   const db = await supplierDb();
   const [answer, stock, products] = await Promise.all([
     db.rpc("supplier_day_book", { p_supplier: supplierId, p_from: from, p_to: to }),
@@ -27,7 +27,7 @@ export async function loadDayBook(supplierId: string, from: string, to: string):
   ]);
   if (notInstalled(answer.error)) return { installed: false, book: EMPTY_BOOK, items: {}, products: {}, bills: {} };
   const book = parseBook(soft("day book", answer.error, answer.data as unknown, null));
-  const signed = await signedPhotos(book.in.map((e) => e.photo_path));
+  const signed = await signedPhotos(bills ? book.in.map((e) => e.photo_path) : []);
   return {
     installed: true,
     book,

@@ -4,9 +4,15 @@
 export const ROLES = ["owner", "admin"] as const;
 export type Role = (typeof ROLES)[number];
 
-// Supplier logins (outsiders): the supplier's owner, and the warehouse person who only scans.
-export const SUPPLIER_ROLES = ["supplier_owner", "supplier_scanner"] as const;
+// Supplier logins (outsiders): the supplier's owner, his manager (everything but prices and bills), and the warehouse
+// person who only scans.
+export const SUPPLIER_ROLES = ["supplier_owner", "supplier_manager", "supplier_scanner"] as const;
 export type SupplierRole = (typeof SUPPLIER_ROLES)[number];
+
+/** The supplier's owner or his manager: they run the portal. Not the warehouse person. */
+export const runsPortal = (role: SupplierRole) => role === "supplier_owner" || role === "supplier_manager";
+/** Prices and bills are the supplier's owner's alone. */
+export const seesPrices = (role: SupplierRole) => role === "supplier_owner";
 
 export type Profile = {
   id: string;

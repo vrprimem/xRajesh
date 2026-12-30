@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DispatchList, MonthCartons } from "@/components/supplier/dispatch-list";
 import { PageTitle, buttonClass } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { runsPortal } from "@/lib/types";
 import { latestDispatch } from "@/lib/supplier";
 import { loadDispatches, loadProductPhotos } from "@/server/supplier-data";
 
@@ -10,7 +11,7 @@ export const metadata: Metadata = { title: "Dispatches" };
 
 export default async function SupplierDispatchesPage() {
   const user = await requirePortalUser();
-  const owner = user.role === "supplier_owner";
+  const owner = runsPortal(user.role);
   const [all, photos] = await Promise.all([loadDispatches(user.supplierId), loadProductPhotos(user.supplierId)]);
   // The warehouse person sees only the newest dispatch made; the owner sees them all.
   const latest = owner ? null : latestDispatch(all);

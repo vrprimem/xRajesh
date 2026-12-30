@@ -1,4 +1,5 @@
 import { getPortalUser } from "@/lib/auth";
+import { runsPortal } from "@/lib/types";
 import { labelsDownload } from "@/server/label-download";
 import { loadDispatch } from "@/server/supplier-data";
 
@@ -8,7 +9,7 @@ const notFound = () => new Response("Not found", { status: 404 });
 /** The supplier's label PDF for one of its own dispatches. Printing is the owner's: not the warehouse person's. */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getPortalUser();
-  if (!user || user.role !== "supplier_owner") return notFound();
+  if (!user || !runsPortal(user.role)) return notFound();
   const { id } = await params;
   if (!UUID.test(id)) return notFound();
   const detail = await loadDispatch(id);

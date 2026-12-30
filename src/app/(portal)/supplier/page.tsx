@@ -9,6 +9,7 @@ import { StockTable } from "@/components/supplier/stock-table";
 import { StatTile } from "@/components/supplier/entry-kit";
 import { Card, PageTitle, SectionHead, buttonClass } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { runsPortal } from "@/lib/types";
 import { addDays, formatNumber, todayIST } from "@/lib/format";
 import { dispatchSignals, planSignals, supplySignals } from "@/lib/signals";
 import { formatBoxes, isLow, staffItemName, type ItemUnit } from "@/lib/supplies";
@@ -26,7 +27,7 @@ export const metadata: Metadata = { title: "Supplier portal" };
 export default async function SupplierHome() {
   const user = await requirePortalUser();
   ownerPage(user);
-  const owner = user.role === "supplier_owner";
+  const owner = runsPortal(user.role);
   const today = todayIST();
   const [plans, produce, dispatches, stock, photos, made, supplies, forecast] = await Promise.all([
     loadPlans(user.supplierId, true),

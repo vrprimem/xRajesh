@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { DispatchPanel } from "@/components/supplier/dispatch-panel";
 import { PageTitle, buttonClass } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { runsPortal, seesPrices } from "@/lib/types";
 import { latestDispatch } from "@/lib/supplier";
 import { loadDispatch, loadDispatches, loadProductPhotos, loadProducts } from "@/server/supplier-data";
 import { dispatchName } from "@/lib/series";
@@ -17,7 +18,7 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
   const user = await requirePortalUser();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const owner = user.role === "supplier_owner";
+  const owner = runsPortal(user.role);
   // The owner can add products to a dispatch still being loaded, so the products come along for them.
   const [detail, photos, products] = await Promise.all([loadDispatch(id), loadProductPhotos(user.supplierId), owner ? loadProducts(user.supplierId) : Promise.resolve([])]);
   // One VRPRIME deleted for good, or another supplier's (the database returns nothing for it): the list instead.
@@ -25,8 +26,8 @@ export default async function SupplierDispatchPage({ params }: { params: Promise
   if (detail.dispatch.supplier_id !== user.supplierId) notFound();
   // The warehouse person sees only the newest dispatch made.
   if (!owner && latestDispatch(await loadDispatches(user.supplierId))?.id !== id) redirect("/supplier/dispatches");
-  // The bill goes beside the challan for the owner; the warehouse person does not see bills.
-  const bill = owner ? { supplierId: user.supplierId, bill: await loadDispatchBill(user.supplierId, id), invoices: "/supplier/invoices" } : undefined;
+  // The bill goes beside the challan for the owner alone.
+  const bill = seesPrices(user.role) ? { supplierId: user.supplierId, bill: await loadDispatchBill(user.supplierId, id), invoices: "/supplier/invoices" } : undefined;
   return (
     <>
       <PageTitle

@@ -4,7 +4,7 @@ import { EmptyState, PageTitle } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
 import { billDispatches, loadBilling } from "@/server/invoice-data";
 import { loadDispatches, loadProducts } from "@/server/supplier-data";
-import { ownerPage } from "@/server/staff-pages";
+import { pricePage } from "@/server/staff-pages";
 import { loadPrices } from "@/server/supplies-data";
 
 export const metadata: Metadata = { title: "Tax invoices" };
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Tax invoices" };
 /** The supplier's GST bills to VRPRIME, one a dispatch. The owner's alone (and VRPRIME's admin). */
 export default async function SupplierInvoicesPage() {
   const user = await requirePortalUser();
-  ownerPage(user);
+  pricePage(user);
   const [billing, dispatches, products, prices] = await Promise.all([loadBilling(user.supplierId), loadDispatches(user.supplierId, 200), loadProducts(user.supplierId), loadPrices(user.supplierId)]);
   return (
     <>

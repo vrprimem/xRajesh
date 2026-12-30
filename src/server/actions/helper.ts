@@ -1,6 +1,7 @@
 "use server";
 
 import { getPortalUser } from "@/lib/auth";
+import { runsPortal, seesPrices } from "@/lib/types";
 import type { BotData } from "@/lib/helper-bot";
 import { supplyDaysLeft } from "@/lib/production";
 import { dispatchSignals, targetSignals } from "@/lib/signals";
@@ -9,10 +10,10 @@ import { addDays, todayIST } from "@/lib/format";
 import { loadDispatches, loadForecast } from "@/server/supplier-data";
 import { loadItemMoves, loadItemStock, loadReadyStock } from "@/server/supplies-data";
 
-/** What Rajesh's helper answers from: his supplies, ready stock, targets and dispatches. The owner's login only. */
+/** What Rajesh's helper answers from: his supplies, ready stock, targets and dispatches. The owner and his manager. */
 export async function helperData(): Promise<BotData | null> {
   const user = await getPortalUser();
-  if (!user || user.role !== "supplier_owner" || !user.supplierId) return null;
+  if (!user || !runsPortal(user.role) || !user.supplierId) return null;
   const today = todayIST();
   const [supplies, ready, forecast, dispatches, moves] = await Promise.all([
     loadItemStock(user.supplierId),
@@ -24,6 +25,7 @@ export async function helperData(): Promise<BotData | null> {
   const active = supplies.items.filter((i) => i.active);
   const left = supplyDaysLeft(active, moves, today);
   return {
+    prices: seesPrices(user.role),
     supplies: active.map((i) => ({
       name: i.name,
       also: [i.simple_name, i.simple_name_hi, i.simple_name_mr].filter((s): s is string => Boolean(s)),

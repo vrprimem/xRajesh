@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SuppliesPanel } from "@/components/supplier/supplies-panel";
 import { EmptyState, PageTitle } from "@/components/ui";
 import { requirePortalUser } from "@/lib/auth";
+import { runsPortal } from "@/lib/types";
 import { addDays, todayIST } from "@/lib/format";
 import { supplyDaysLeft } from "@/lib/production";
 import { isLow } from "@/lib/supplies";
@@ -34,10 +35,10 @@ export default async function SupplierSuppliesPage({ searchParams }: { searchPar
         items={stock.items}
         moves={moves}
         daysLeft={Object.fromEntries(supplyDaysLeft(stock.items, moves, today, 30))}
-        canEdit={user.role === "supplier_owner"}
+        canEdit={runsPortal(user.role)}
         canCount
         photos={photos}
-        staff={user.role !== "supplier_owner"}
+        staff={!runsPortal(user.role)}
         startAdding={sp.add === "1"}
         usedIn={usedIn}
       />
