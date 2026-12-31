@@ -2254,13 +2254,15 @@ begin
   exception when invalid_parameter_value then blocked := true;
   end;
   assert blocked, 'one live bill a dispatch';
+  perform public.supplier_invoice_cancel(s_a, q);
+  assert not exists (select 1 from public.supplier_invoices where id = q) and not exists (select 1 from public.supplier_invoice_lines where invoice_id = q),
+    'a cancelled bill is deleted for good, with its lines';
   blocked := false;
   begin
-    perform public.supplier_invoice_cancel(s_a, q, ' ');
+    perform public.supplier_invoice_cancel(s_a, q);
   exception when invalid_parameter_value then blocked := true;
   end;
-  assert blocked, 'cancelling needs a reason';
-  perform public.supplier_invoice_cancel(s_a, q, 'wrong rate');
+  assert blocked, 'only once';
   reset role;
   -- The dispatch left 5 days ago, and the first product had an older price then.
   update public.supplier_dispatches set closed_at = now() - interval '5 days' where id = d_inv;
@@ -2270,11 +2272,11 @@ begin
   perform public.supplier_bill_details_set(s_a, '{"seller_name": "Rajesh Enterprises", "seller_gstin": "27ABCDE1234F1Z5",
     "buyer_name": "VRPRIME", "buyer_gstin": "29AAACV1234A1Z9", "prefix": "RE"}');
   q := public.supplier_invoice_make(s_a, d_inv, 'CH-1');
-  assert (select seq = 2 and interstate and cgst = 0 and sgst = 0 and igst = 112.38 and taxable = 687.50 from public.supplier_invoices where id = q),
-    'VRPRIME''s admin bills; the next number; IGST across states; the rate of the day it left';
+  assert (select seq = 1 and interstate and cgst = 0 and sgst = 0 and igst = 112.38 and taxable = 687.50 from public.supplier_invoices where id = q),
+    'VRPRIME''s admin bills; the cancelled bill''s number again; IGST across states; the rate of the day it left';
   assert (select rate from public.supplier_invoice_lines where invoice_id = q and product_id = p_a) = 30, 'the older price for an older dispatch';
   assert (select rate from public.supplier_invoice_lines where invoice_id = q and product_id = p_a2) = 12.5, 'priced later: its first price';
-  assert (select count(*) from public.supplier_invoices where supplier_id = s_a) = 2, 'a cancelled bill stays, with its number';
+  assert (select count(*) from public.supplier_invoices where supplier_id = s_a) = 1, 'a cancelled bill is not kept';
   assert (select challan_no = 'CH-1' from public.supplier_invoices where id = q), 'the challan number on the bill';
 
   -- Bill names: products billed as one line under one title, HSN and GST.
@@ -2327,7 +2329,7 @@ begin
   assert (select invoice_no = 'B-03' and challan_no = 'B-03' from public.supplier_invoices where id = q), 'in the series: bill and challan are the dispatch''s code, nothing typed';
   perform public.supplier_invoice_cancel(s_a, q, 'again');
   q := public.supplier_invoice_make(s_a, d_inv, 'ignored');
-  assert (select invoice_no = 'B-03-R1' and challan_no = 'B-03' from public.supplier_invoices where id = q), 'made again after a cancelled one: -R1';
+  assert (select invoice_no = 'B-03' and challan_no = 'B-03' from public.supplier_invoices where id = q), 'made again after a cancelled one: the same number';
 
   -- Payments: VRPRIME's admins only.
   blocked := false;

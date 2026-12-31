@@ -110,16 +110,15 @@ export async function makeInvoice(supplierId: unknown, dispatchId: unknown, chal
   return { ok: true, message: "Bill made", data: { id: String(data) } };
 }
 
-export async function cancelInvoice(supplierId: unknown, invoiceId: unknown, reason: unknown): Promise<ActionResult> {
+/** Cancels a bill: it is deleted for good, and the dispatch's next bill gets its number again. */
+export async function cancelInvoice(supplierId: unknown, invoiceId: unknown): Promise<ActionResult> {
   const supplier = who(await actor(), supplierId);
   if (typeof supplier !== "string") return supplier;
   const invoice = idOf(invoiceId);
-  const why = typeof reason === "string" ? reason.trim() : "";
   if (!invoice) return { ok: false, message: "That bill was not found." };
-  if (!why) return { ok: false, message: "Write why the bill is cancelled." };
   const db = await supplierDb();
-  const { error } = await db.rpc("supplier_invoice_cancel", { p_supplier: supplier, p_invoice: invoice, p_reason: why.slice(0, 200) });
+  const { error } = await db.rpc("supplier_invoice_cancel", { p_supplier: supplier, p_invoice: invoice });
   if (error) return failed(error, "cancel the bill");
   refresh(supplier);
-  return { ok: true, message: "Bill cancelled" };
+  return { ok: true, message: "Bill deleted. Its number is free again." };
 }

@@ -81,7 +81,6 @@ export function InvoicePanel({
   const [invoices, setInvoices] = useState(startInvoices);
   const [asking, setAsking] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
   const missing = detailsMissing(details);
   const [showDetails, setShowDetails] = useState(missing.length > 0);
 
@@ -151,15 +150,12 @@ export function InvoicePanel({
   };
 
   const cancel = (inv: Invoice) => {
-    const why = reason.trim();
-    if (!why) return toast.show("Write why the bill is cancelled", "bad");
     const done = () => {
-      setInvoices((all) => all.map((x) => (x.id === inv.id ? { ...x, status: "cancelled", cancel_reason: why } : x)));
+      setInvoices((all) => all.filter((x) => x.id !== inv.id));
       setCancelling(null);
-      setReason("");
     };
-    if (demo) return done(), toast.show("Bill cancelled (preview: not stored)", "ok");
-    run(() => cancelInvoice(supplierId, inv.id, why), done);
+    if (demo) return done(), toast.show("Bill deleted (preview: not stored)", "ok");
+    run(() => cancelInvoice(supplierId, inv.id), done);
   };
 
   const field = (k: keyof BillDetails, label: string, opts: { placeholder?: string; area?: boolean; caps?: boolean; hint?: string } = {}) => {
@@ -335,12 +331,14 @@ export function InvoicePanel({
                     cancel(inv);
                   }}
                 >
-                  <input autoFocus className="input min-w-0 flex-1" maxLength={200} placeholder="Why? (wrong rate, wrong quantity…)" aria-label="Why the bill is cancelled" value={reason} onChange={(e) => setReason(e.target.value)} />
-                  <button type="button" onClick={() => (setCancelling(null), setReason(""))} className={buttonClass("ghost")}>
+                  <p className="min-w-0 flex-1 text-[15px] font-semibold text-bad">
+                    {inv.invoice_no} will be deleted for good. {/^B-/.test(inv.invoice_no) ? `The next bill for this dispatch is ${inv.invoice_no} again.` : "The dispatch can then be billed again."}
+                  </p>
+                  <button type="button" onClick={() => setCancelling(null)} className={buttonClass("ghost")}>
                     Back
                   </button>
                   <button type="submit" disabled={pending} className={buttonClass("danger")}>
-                    {pending ? "Cancelling…" : "Cancel bill"}
+                    {pending ? "Deleting…" : "Yes, delete bill"}
                   </button>
                 </form>
               ) : (
@@ -352,7 +350,7 @@ export function InvoicePanel({
                     Download PDF
                   </a>
                   {inv.status === "issued" ? (
-                    <button type="button" onClick={() => (setCancelling(inv.id), setReason(""))} className={buttonClass("ghost")}>
+                    <button type="button" onClick={() => setCancelling(inv.id)} className={buttonClass("ghost")}>
                       Cancel bill
                     </button>
                   ) : null}
@@ -361,7 +359,7 @@ export function InvoicePanel({
             </li>
           ))}
         </ul>
-        <p className="t-caption mt-3">A bill is never deleted. A wrong one is cancelled and keeps its number; then the dispatch can be billed again.</p>
+        <p className="t-caption mt-3">Cancelling a bill deletes it for good. The dispatch can then be billed again, with the same number.</p>
       </Card>
 
       <Card className="g-pad">
